@@ -31,6 +31,8 @@ Sidecar receiver that is already part of iPadOS.
 It is not affiliated with Apple Inc. Read [DISCLAIMER.md](DISCLAIMER.md) and
 [SECURITY.md](SECURITY.md) before running anything on real hardware.
 
+**Project site:** [opensidecar.github.io/OpenSidecar-website](https://opensidecar.github.io/OpenSidecar-website/)
+
 ---
 
 ## What it does
