@@ -1,0 +1,135 @@
+[CmdletBinding()]
+param()
+$ErrorActionPreference = 'Stop'
+$repoRoot = Split-Path $PSScriptRoot -Parent
+. (Join-Path $PSScriptRoot 'usb-package-validation.ps1')
+Test-UsbDiagnosticPackage -RepoRoot $repoRoot | Out-Null
+$fixtureRoot = Join-Path $repoRoot ('artifacts/usb-debug/preparation-check-' + [Guid]::NewGuid().ToString('N'))
+$fixturePackage = Join-Path $fixtureRoot 'build/usb-diagnostic-package'
+New-Item -ItemType Directory -Force $fixturePackage | Out-Null
+$originalPackage = Join-Path $repoRoot 'build/usb-diagnostic-package'
+$manifest = Get-Content -LiteralPath (Join-Path $originalPackage 'manifest.json') -Raw | ConvertFrom-Json
+foreach ($property in $manifest.Hashes.PSObject.Properties) {
+    Copy-Item -LiteralPath (Join-Path $originalPackage $property.Name) -Destination $fixturePackage
+}
+Copy-Item -LiteralPath (Join-Path $originalPackage 'manifest.json') -Destination $fixturePackage
+foreach ($property in $manifest.Sources.PSObject.Properties) {
+    $destination = Join-Path $fixtureRoot $property.Name
+    New-Item -ItemType Directory -Force (Split-Path $destination) | Out-Null
+    Copy-Item -LiteralPath (Join-Path $repoRoot $property.Name) -Destination $destination
+}
+Test-UsbDiagnosticPackage -RepoRoot $fixtureRoot | Out-Null
+$checks = 1
+function Expect-PackageRejection([string]$Text) {
+    $caught = $null
+    try { Test-UsbDiagnosticPackage -RepoRoot $fixtureRoot | Out-Null } catch { $caught = $_ }
+    if (!$caught -or $caught.Exception.Message -notlike "*$Text*") { throw "Expected package rejection: $Text" }
+}
+$binary = Join-Path $fixturePackage 'OpenSidecarUsbCtl.exe'
+$bytes = [IO.File]::ReadAllBytes($binary)
+$bytes[0] = $bytes[0] -bxor 1
+[IO.File]::WriteAllBytes($binary, $bytes)
+Expect-PackageRejection 'hash mismatch'; $checks++
+Copy-Item -LiteralPath (Join-Path $originalPackage 'OpenSidecarUsbCtl.exe') -Destination $binary -Force
+$sourcePath = Join-Path $fixtureRoot 'src/OpenSidecarUsb/DiagnosticDriver.cpp'
+Add-Content -LiteralPath $sourcePath -Value '// fixture source change'
+Expect-PackageRejection 'source changed'; $checks++
+Copy-Item -LiteralPath (Join-Path $repoRoot 'src/OpenSidecarUsb/DiagnosticDriver.cpp') -Destination $sourcePath -Force
+$manifest.Version = 1
+$manifest | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $fixturePackage 'manifest.json')
+Expect-PackageRejection 'manifest v2'; $checks++
+$manifest.Version = 2
+$manifest.Hashes.PSObject.Properties.Remove('OpenSidecarUsbDriver.sys')
+$manifest | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $fixturePackage 'manifest.json')
+Expect-PackageRejection 'inventory'; $checks++
+
+# Execute the production runner's control/try/finally tail unchanged, supplying
+# a fake CLI function. Omit its environment/device setup, so no PnP/USB call,
+# executable launch, elevation or boot-policy mutation occurs in these checks.
+$runnerSource = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'run-usb-diagnostic.ps1'))
+$start = $runnerSource.IndexOf('$controlPassed = $false')
+if ($start -lt 0) { throw 'Runner tail not found; review the orchestration fixture' }
+$runnerTail = [scriptblock]::Create($runnerSource.Substring($start))
+foreach ($scenario in 'success','ipad18_success','duplicate_endpoint','wrong_direction','changed_usbmux','release_failure','selection_and_release_failure',
+        'mode3_success','mode3_reenum_cancelled','mode3_delayed_return','mode3_not_ready','mode3_timeout','initial_status_failure') {
+    $report = Join-Path $fixtureRoot ($scenario + '.log')
+    Set-Content -LiteralPath $report -Value ''
+    $StartNcm = $true
+    $SwitchMode = $scenario -like 'mode3_*'
+    $EnumerationSeconds = 5
+    $state = @{StatusCalls=0}
+    $operations = [Collections.Generic.List[string]]::new()
+    function Invoke-Diagnostic([string]$Command) {
+        $operations.Add($Command)
+        $exitCode = 0
+        if (($Command -eq 'release' -and $scenario -in 'release_failure','selection_and_release_failure') -or
+            ($Command -eq 'select5' -and $scenario -eq 'selection_and_release_failure')) { $exitCode = 1 }
+        $text = switch ($Command) {
+            'status' {
+                $state.StatusCalls++
+                if ($scenario -eq 'initial_status_failure' -and $state.StatusCalls -eq 1) { $exitCode = 1; 'phase=1 status=fixture' }
+                elseif ($scenario -eq 'mode3_not_ready' -and $state.StatusCalls -eq 1) { 'phase=2 status=fixture' }
+                elseif ($scenario -eq 'mode3_delayed_return' -and $state.StatusCalls -eq 2) { 'phase=2 status=fixture' }
+                elseif ($scenario -eq 'mode3_timeout' -and $state.StatusCalls -gt 1) { 'phase=2 status=fixture' }
+                else { 'phase=1 status=fixture' }
+            }
+            'mode3' {
+                if ($scenario -eq 'mode3_reenum_cancelled') { $exitCode = 1 }
+                'mode3_sent=1'
+            }
+            'select5' { 'selected=5 bulk_endpoints=830200000000' }
+            'ncm2' { 'GET_NTB_PARAMETERS=1c00' + ('00' * 26) }
+            'ncm4' { 'GET_NTB_PARAMETERS=1c00' + ('00' * 26) }
+            'start2' { 'NCM2 alt=1 ntb=32 input=16384 output=32768 frame=1514' }
+            'start4' { 'NCM4 alt=1 ntb=32 input=16384 output=32768 frame=1514 bulk_endpoints=830285038604' }
+            default { 'fixture' }
+        }
+        if ($scenario -eq 'ipad18_success') {
+            $text = $text.Replace('830200000000','850400000000').Replace('830285038604','850487058806')
+        }
+        if ($Command -eq 'start4') {
+            if ($scenario -eq 'duplicate_endpoint') { $text = $text.Replace('830285038604','830285028604') }
+            if ($scenario -eq 'wrong_direction') { $text = $text.Replace('830285038604','830205038604') }
+            if ($scenario -eq 'changed_usbmux') { $text = $text.Replace('830285038604','870285038604') }
+        }
+        [pscustomobject]@{Exit=$exitCode;Text=$text}
+    }
+    $caught = $null
+    try { & $runnerTail 3>$null | Out-Null } catch { $caught = $_ }
+    if ($operations[$operations.Count - 1] -ne 'release') { throw 'Cleanup was not attempted' }
+    if (@($operations | Where-Object { $_ -eq 'release' }).Count -ne 1) { throw 'Cleanup must be attempted exactly once' }
+    $log = Get-Content -LiteralPath $report -Raw
+    if ($scenario -in 'success','ipad18_success','mode3_success','mode3_reenum_cancelled','mode3_delayed_return') {
+        if ($caught -or $log -notmatch 'PASS: USB control checks and deconfiguration') { throw 'Successful cleanup not reported' }
+        if ($scenario -in 'mode3_success','mode3_reenum_cancelled','mode3_delayed_return') {
+            if (@($operations | Where-Object { $_ -eq 'mode3' }).Count -ne 1 -or
+                $operations.IndexOf('status') -gt $operations.IndexOf('mode3') -or
+                $operations.IndexOf('mode3') -ge $operations.IndexOf('select5') -or
+                $operations[$operations.IndexOf('mode3') + 1] -ne 'status') {
+                throw 'Mode3 must be sent once, followed by fresh status before config-5 selection'
+            }
+            if ($scenario -eq 'mode3_delayed_return' -and
+                @($operations | Where-Object { $_ -eq 'status' }).Count -lt 3) {
+                throw 'Runner must continue polling while the re-enumerated device is not Ready'
+            }
+        }
+    } else {
+        if (!$caught -or $log -match 'PASS:') { throw 'Failed cleanup produced a success claim' }
+        if ($scenario -eq 'release_failure' -and $caught.Exception.Message -notlike '*deconfiguration failed*') { throw 'Cleanup failure was lost' }
+        if ($scenario -eq 'selection_and_release_failure' -and $caught.Exception.Message -notlike '*Configuration-5 selection*') { throw 'Original control failure was masked' }
+        if ($scenario -eq 'mode3_not_ready' -and
+            ($operations -contains 'mode3' -or $operations -contains 'select5')) {
+            throw 'Mode3 must reject a non-Ready initial phase before USB requests'
+        }
+        if ($scenario -eq 'initial_status_failure' -and
+            ($operations -contains 'mode3' -or $operations -contains 'select5')) {
+            throw 'Initial status-query failure must stop before USB requests'
+        }
+        if ($scenario -eq 'mode3_timeout' -and
+            (@($operations | Where-Object { $_ -eq 'mode3' }).Count -ne 1 -or $operations -contains 'select5')) {
+            throw 'Mode3 timeout must not retry or select configuration 5'
+        }
+    }
+    $checks++
+}
+Write-Output "PASS $checks preparation checks (private copied package and simulated runner only). No USB/PnP operation ran."

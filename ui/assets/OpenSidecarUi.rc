@@ -1,0 +1,10 @@
+#include <windows.h>
+
+// OpenSidecar brand kit v1.0. Keep these files in sync with the approved
+// production marks in OpenSidecar-brand-kit/logos and app-icons.
+101 ICON "opensidecar.ico"
+102 RCDATA "brand-icon-color.png"
+103 RCDATA "brand-icon-dark.png"
+104 RCDATA "sidecar-status-red.png"
+105 RCDATA "sidecar-status-green.png"
+106 RCDATA "sidecar-status-yellow.png"

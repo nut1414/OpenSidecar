@@ -1,0 +1,8 @@
+# Isolated dependencies for rp_service_probe.py; never install over bundled Python.
+pyOpenSSL==25.3.0
+cryptography==46.0.7
+cffi==2.1.1
+pycparser==3.11
+typing_extensions==4.16.0
+srptools==1.0.1
+six==1.17.0

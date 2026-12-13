@@ -1,0 +1,12 @@
+Upstream: https://github.com/jedisct1/libsodium
+Release tag: 1.0.22
+Commit: 77e1ce5d6dee871c49ef211222ba18ef0c486bda
+License: ISC (see LICENSE)
+
+Source was exported from the official release tag at the exact commit above.
+The Windows build project for the installed Visual Studio 2026 toolset is
+builds/msvc/vs2026/libsodium.sln.
+
+Local build compatibility adjustment: the VS 2026 project compiles with
+DebugInformationFormat=OldStyle (/Z7) because /Zi reproducibly fails here with
+MSVC C1902. No upstream cryptographic source files are modified.

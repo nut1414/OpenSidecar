@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Injected with /p:ForceImportBeforeCppTargets by the build scripts. stampinf stamps DriverVer with the local date,
+  but inf2cat rejects a DriverVer later than the current UTC date. East of UTC that fails every night between local
+  midnight and UTC midnight ("22.9.7: DriverVer set to a date in the future"). Stamping the UTC date avoids that
+  without editing the project or INF.
+-->
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemDefinitionGroup>
+    <Inf>
+      <DateStamp>$([System.DateTime]::UtcNow.ToString('MM/dd/yyyy'))</DateStamp>
+    </Inf>
+  </ItemDefinitionGroup>
+</Project>

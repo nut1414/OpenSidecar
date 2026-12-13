@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <VCProjectVersion>16.0</VCProjectVersion>
+    <ProjectGuid>{6E2E7A4D-3C2B-4D7A-9F6A-2B7B5E3C9A11}</ProjectGuid>
+    <RootNamespace>OpenSidecarUi</RootNamespace>
+    <WindowsTargetPlatformVersion>10.0.28000.0</WindowsTargetPlatformVersion>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Condition="'$(Configuration)'=='Debug'" Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <PlatformToolset>v145</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+    <UseDebugLibraries>true</UseDebugLibraries>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)'=='Release'" Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <PlatformToolset>v145</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <WholeProgramOptimization>false</WholeProgramOptimization>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <PropertyGroup>
+    <OutDir>$(MSBuildThisFileDirectory)..\build\$(Platform)\$(Configuration)\</OutDir>
+    <IntDir>$(MSBuildThisFileDirectory)..\build\obj\OpenSidecarUi\$(Platform)\$(Configuration)\</IntDir>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <WarningLevel>Level4</WarningLevel>
+      <TreatWarningAsError>true</TreatWarningAsError>
+      <SDLCheck>true</SDLCheck>
+      <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <ExceptionHandling>Sync</ExceptionHandling>
+      <PreprocessorDefinitions>UNICODE;_UNICODE;WIN32_LEAN_AND_MEAN;NOMINMAX;WINVER=0x0A00;_WIN32_WINNT=0x0A00;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <AdditionalIncludeDirectories>$(MSBuildThisFileDirectory);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
+      <RuntimeLibrary Condition="'$(Configuration)'=='Debug'">MultiThreadedDebug</RuntimeLibrary>
+      <RuntimeLibrary Condition="'$(Configuration)'=='Release'">MultiThreaded</RuntimeLibrary>
+    </ClCompile>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <EnableUAC>false</EnableUAC>
+      <AdditionalDependencies>d2d1.lib;dwrite.lib;dwmapi.lib;d3d11.lib;dxgi.lib;dcomp.lib;uxtheme.lib;comctl32.lib;shlwapi.lib;shell32.lib;ole32.lib;user32.lib;gdi32.lib;advapi32.lib;windowscodecs.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+    <Manifest>
+      <AdditionalManifestFiles>$(MSBuildThisFileDirectory)OpenSidecarUi.manifest</AdditionalManifestFiles>
+    </Manifest>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="main.cpp" />
+    <ClCompile Include="App.cpp" />
+    <ClCompile Include="MotionTest.cpp" />
+    <ClCompile Include="GlassRenderer.cpp" />
+    <ClCompile Include="Layout.cpp" />
+    <ClCompile Include="StatusModel.cpp" />
+    <ClCompile Include="Theme.cpp" />
+    <ClCompile Include="JsonLineParser.cpp" />
+    <ClCompile Include="TaskController.cpp" />
+    <ClCompile Include="UiSelfTest.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="App.h" />
+    <ClInclude Include="ConnectionPolicy.h" />
+    <ClInclude Include="BrandAssets.h" />
+    <ClInclude Include="LiveStats.h" />
+    <ClInclude Include="GlassRenderer.h" />
+    <ClInclude Include="Layout.h" />
+    <ClInclude Include="StatusModel.h" />
+    <ClInclude Include="JsonLineParser.h" />
+    <ClInclude Include="TaskController.h" />
+    <ClInclude Include="Theme.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="assets\OpenSidecarUi.rc" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="OpenSidecarUi.manifest" />
+    <None Include="README.md" />
+    <None Include="assets\brand-icon-color.png" />
+    <None Include="assets\brand-icon-dark.png" />
+    <None Include="assets\opensidecar.ico" />
+    <None Include="assets\sidecar-status-green.png" />
+    <None Include="assets\sidecar-status-green.svg" />
+    <None Include="assets\sidecar-status-red.png" />
+    <None Include="assets\sidecar-status-red.svg" />
+    <None Include="assets\sidecar-status-yellow.png" />
+    <None Include="assets\sidecar-status-yellow.svg" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

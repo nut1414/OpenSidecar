@@ -1,0 +1,77 @@
+;
+; OpenSidecarDriver.inf - OpenSidecar Virtual Display (IddCx indirect display driver, UMDF 2)
+;
+; Derived from the Microsoft IndirectDisplay sample INF.
+; The device is a root-enumerated devnode created by OpenSidecarCtl.exe (scripts\install.ps1) with hardware ID
+; Root\OpenSidecarVirtualDisplay. Root devnodes are persistent, so the display returns after reboot without any
+; helper process.
+;
+
+[Version]
+PnpLockDown=1
+Signature="$Windows NT$"
+ClassGUID = {4D36E968-E325-11CE-BFC1-08002BE10318}
+Class = Display
+ClassVer = 2.0
+Provider=%ManufacturerName%
+CatalogFile=OpenSidecarDriver.cat
+DriverVer= ; stamped at build time
+
+[Manufacturer]
+%ManufacturerName%=Standard,NT$ARCH$.10.0...22000
+
+[Standard.NT$ARCH$.10.0...22000]
+%DeviceName%=OpenSidecar_Install, Root\OpenSidecarVirtualDisplay
+
+[SourceDisksFiles]
+OpenSidecarDriver.dll=1
+
+[SourceDisksNames]
+1 = %DiskName%
+
+; =================== UMDF Device ==================================
+
+[OpenSidecar_Install.NT]
+Include=WUDFRD.inf
+Needs=WUDFRD.NT
+CopyFiles=UMDriverCopy
+
+[OpenSidecar_Install.NT.hw]
+Include=WUDFRD.inf
+Needs=WUDFRD.NT.HW
+AddReg = OpenSidecar_HardwareDeviceSettings
+
+[OpenSidecar_HardwareDeviceSettings]
+HKR,, "UpperFilters",  %REG_MULTI_SZ%, "IndirectKmd"
+HKR, "WUDF", "DeviceGroupId", %REG_SZ%, "OpenSidecarDriverGroup"
+
+[OpenSidecar_Install.NT.Services]
+Include=WUDFRD.inf
+Needs=WUDFRD.NT.Services
+
+[OpenSidecar_Install.NT.Wdf]
+UmdfService=OpenSidecarDriver,OpenSidecarDriver_Install
+UmdfServiceOrder=OpenSidecarDriver
+UmdfKernelModeClientPolicy = AllowKernelModeClients
+
+[OpenSidecarDriver_Install]
+UmdfLibraryVersion=$UMDFVERSION$
+; Run this UMDF driver from the Driver Store (DIRID 13) for package isolation.
+ServiceBinary=%13%\OpenSidecarDriver.dll
+UmdfExtensions = IddCx0102
+
+[DestinationDirs]
+UMDriverCopy=13 ; run from the Driver Store
+
+[UMDriverCopy]
+OpenSidecarDriver.dll
+
+; =================== Generic ==================================
+
+[Strings]
+ManufacturerName="OpenSidecar"
+DiskName = "OpenSidecar Virtual Display Installation Disk"
+DeviceName="OpenSidecar Virtual Display"
+
+REG_MULTI_SZ  = 0x00010000
+REG_SZ        = 0x00000000

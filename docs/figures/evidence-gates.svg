@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="880" viewBox="0 0 1400 880" role="img" aria-labelledby="title desc">
+  <title id="title">OpenSidecar evidence gates</title>
+  <desc id="desc">Six sequential gates from USB transport to input and reconnect, with the mechanism used and the log field that proves each gate.</desc>
+
+  <rect width="1400" height="880" fill="#F6F8FB"/>
+
+  <text x="48" y="56" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="30" font-weight="700" fill="#12314E">Evidence gates: one milestone per row</text>
+  <text x="48" y="88" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="17" fill="#44576B">A gate is only verified when its own log field appears. Transport is not admission; admission is not a visible frame; a visible frame is not input.</text>
+
+  <!-- column headers -->
+  <text x="72" y="136" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="14" font-weight="700" letter-spacing="1.2" fill="#7A8A9A">GATE</text>
+  <text x="392" y="136" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="14" font-weight="700" letter-spacing="1.2" fill="#7A8A9A">MECHANISM</text>
+  <text x="872" y="136" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="14" font-weight="700" letter-spacing="1.2" fill="#7A8A9A">PROOF IN THE LOG</text>
+
+  <!-- 1 -->
+  <rect x="40" y="152" width="1320" height="100" rx="18" fill="#FFFFFF" stroke="#E1E8F0"/>
+  <rect x="40" y="152" width="8" height="100" rx="4" fill="#12314E"/>
+  <text x="72" y="196" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="22" font-weight="700" fill="#12314E">1  USB transport</text>
+  <text x="72" y="224" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="15" fill="#5A6E80">configuration 5 and NCM4</text>
+  <text x="392" y="196" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="17" fill="#22374B">Apple SET_MODE 03030300 -&gt; 05030300, configuration 5,</text>
+  <text x="392" y="222" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="17" fill="#22374B">NCM4 bulk NTB-16 plus CDC interrupt-IN drain</text>
+  <text x="872" y="196" font-family="Consolas, Menlo, monospace" font-size="16" fill="#12314E">ncm4 alt=1 ntb=16 input= output= frame=</text>
+  <text x="872" y="222" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="15" fill="#5A6E80">IPv6 ND/RA and mDNS answers on the USB link</text>
+
+  <!-- 2 -->
+  <rect x="40" y="272" width="1320" height="100" rx="18" fill="#FFFFFF" stroke="#E1E8F0"/>
+  <rect x="40" y="272" width="8" height="100" rx="4" fill="#1F5AA8"/>
+  <text x="72" y="316" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="22" font-weight="700" fill="#12314E">2  Authenticated link</text>
+  <text x="72" y="344" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="15" fill="#5A6E80">Companion and RDLink</text>
+  <text x="392" y="316" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="17" fill="#22374B">Pair-Verify M1-M4 on both sessions with the imported</text>
+  <text x="392" y="342" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="17" fill="#22374B">Mac identity, one fresh RDLink endpoint per attachment</text>
+  <text x="872" y="316" font-family="Consolas, Menlo, monospace" font-size="16" fill="#1F5AA8">rdlink_tcp=connected</text>
+  <text x="872" y="342" font-family="Consolas, Menlo, monospace" font-size="16" fill="#1F5AA8">rdlink_pairverify=verified</text>
+
+  <!-- 3 -->
+  <rect x="40" y="392" width="1320" height="100" rx="18" fill="#FFFFFF" stroke="#E1E8F0"/>
+  <rect x="40" y="392" width="8" height="100" rx="4" fill="#1F5AA8"/>
+  <text x="72" y="436" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="22" font-weight="700" fill="#12314E">3  Display admission</text>
+  <text x="72" y="464" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="15" fill="#5A6E80">Relay open and request</text>
+  <text x="392" y="436" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="17" fill="#22374B">Relay type-3 open, then SidecarCore Display type-1;</text>
+  <text x="392" y="462" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="17" fill="#22374B">a successful open sends no reply, only a failure closes</text>
+  <text x="872" y="436" font-family="Consolas, Menlo, monospace" font-size="16" fill="#1F5AA8">matching_relay_packets &gt; 0</text>
+  <text x="872" y="462" font-family="Consolas, Menlo, monospace" font-size="16" fill="#1F5AA8">display_accept_correlated=true</text>
+
+  <!-- 4 -->
+  <rect x="40" y="512" width="1320" height="100" rx="18" fill="#FFFFFF" stroke="#E1E8F0"/>
+  <rect x="40" y="512" width="8" height="100" rx="4" fill="#1F5AA8"/>
+  <text x="72" y="556" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="22" font-weight="700" fill="#12314E">4  Media negotiation</text>
+  <text x="72" y="584" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="15" fill="#5A6E80">Dinit and AVC offer</text>
+  <text x="392" y="556" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="17" fill="#22374B">Dinit defaults plus the AvConferenceMode1 binary-plist</text>
+  <text x="392" y="582" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="17" fill="#22374B">offer; the answer fixes geometry, codec and nwClientID</text>
+  <text x="872" y="556" font-family="Consolas, Menlo, monospace" font-size="16" fill="#1F5AA8">avc_answer_correlated=true</text>
+  <text x="872" y="582" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="15" fill="#5A6E80">session UUID stays distinct from nwClientID</text>
+
+  <!-- 5 -->
+  <rect x="40" y="632" width="1320" height="100" rx="18" fill="#FFFFFF" stroke="#E1E8F0"/>
+  <rect x="40" y="632" width="8" height="100" rx="4" fill="#17695B"/>
+  <text x="72" y="676" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="22" font-weight="700" fill="#12314E">5  Presentation and video</text>
+  <text x="72" y="704" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="15" fill="#5A6E80">SRTP Suite 5 and H.264</text>
+  <text x="392" y="676" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="17" fill="#22374B">Suite 5 RTP with the vdisp transfer that re-arms the</text>
+  <text x="392" y="702" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="17" fill="#22374B">iPad view, and RDLink kept serviced during media</text>
+  <text x="872" y="676" font-family="Consolas, Menlo, monospace" font-size="16" fill="#17695B">aus, frames, rtcp</text>
+  <text x="872" y="702" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="15" fill="#5A6E80">desktop visible on the iPad, not just sender counters</text>
+
+  <!-- 6 -->
+  <rect x="40" y="752" width="1320" height="100" rx="18" fill="#FFFFFF" stroke="#E1E8F0"/>
+  <rect x="40" y="752" width="8" height="100" rx="4" fill="#6B3F8F"/>
+  <text x="72" y="796" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="22" font-weight="700" fill="#12314E">6  Input and reconnect</text>
+  <text x="72" y="824" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="15" fill="#5A6E80">HIDRelay and resume</text>
+  <text x="392" y="796" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="17" fill="#22374B">type-2 HIDRelay stream with a 5 s keepalive; a replug</text>
+  <text x="392" y="822" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="17" fill="#22374B">reuses the display session UUID and relay channel</text>
+  <text x="872" y="796" font-family="Consolas, Menlo, monospace" font-size="16" fill="#6B3F8F">hidrelay_input, second_touch5,</text>
+  <text x="872" y="822" font-family="Consolas, Menlo, monospace" font-size="16" fill="#6B3F8F">zoom_ticks, scroll_ticks</text>
+</svg>

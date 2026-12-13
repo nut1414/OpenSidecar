@@ -1,0 +1,63 @@
+;
+; Source-only Extension INF candidate for the observed Apple MI_00/WPD stack.
+; Project builds emit an unsigned local catalog; staging/install is not authorized.
+;
+
+[Version]
+Signature="$WINDOWS NT$"
+Class=Extension
+ClassGuid={E2F84CE7-8EFA-411C-AA69-97454CA4CB57}
+ExtensionId={D98AEA42-220F-4CDE-9B83-DE7BE9EAE8C6}
+Provider=%OpenSidecar%
+DriverVer=11/01/2026,1.0.0.0
+CatalogFile=OpenSidecarUsbModeFilter.cat
+PnpLockdown=1
+
+[Manufacturer]
+%OpenSidecar%=OpenSidecarModels,NTamd64.10.0...22000
+
+[OpenSidecarModels.NTamd64.10.0...22000]
+%ModeFilter.DeviceDesc%=ModeFilter_Install,USB\VID_05AC&PID_12AB&MI_00
+
+[ModeFilter_Install.NT]
+CopyFiles=ModeFilter_DriverCopyFiles
+
+[ModeFilter_Install.NT.Filters]
+AddFilter=OpenSidecarModeRequest,,ModeFilter_FilterInstall
+
+[ModeFilter_FilterInstall]
+FilterPosition=Upper
+
+[ModeFilter_Install.NT.Services]
+AddService=OpenSidecarModeRequest,,ModeFilter_ServiceInstall
+
+[ModeFilter_Install.NT.Wdf]
+KmdfService=OpenSidecarModeRequest,ModeFilter_WdfInstall
+
+[ModeFilter_WdfInstall]
+KmdfLibraryVersion=1.33
+
+[ModeFilter_ServiceInstall]
+DisplayName=%ModeFilter.ServiceDesc%
+ServiceType=1
+StartType=3
+ErrorControl=1
+ServiceBinary=%13%\OpenSidecarUsbModeFilter.sys
+
+[DestinationDirs]
+ModeFilter_DriverCopyFiles=13
+
+[ModeFilter_DriverCopyFiles]
+OpenSidecarUsbModeFilter.sys
+
+[SourceDisksNames]
+1=%ModeFilter.DiskName%,,,
+
+[SourceDisksFiles]
+OpenSidecarUsbModeFilter.sys=1
+
+[Strings]
+OpenSidecar="OpenSidecar"
+ModeFilter.DeviceDesc="OpenSidecar MI_00 Mode Request Filter"
+ModeFilter.ServiceDesc="OpenSidecar MI_00 Mode Request Filter"
+ModeFilter.DiskName="OpenSidecar Mode Filter Package"

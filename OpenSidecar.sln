@@ -1,0 +1,55 @@
+
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 18
+VisualStudioVersion = 18.0.0.0
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "OpenSidecarDriver", "src\OpenSidecarDriver\OpenSidecarDriver.vcxproj", "{42E4C4DB-6DB4-4FF3-9CF2-4C50665BDF69}"
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "OpenSidecarCtl", "src\OpenSidecarCtl\OpenSidecarCtl.vcxproj", "{49748379-D9BE-40A4-A53E-19D9AAB86AE2}"
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "OpenSidecarSessionHost", "src\OpenSidecarSessionHost\OpenSidecarSessionHost.vcxproj", "{98AAEE12-7C87-4931-B3B5-2E67ABC4A70A}"
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "OpenSidecarModeService", "src\OpenSidecarModeService\OpenSidecarModeService.vcxproj", "{B9D2D5AF-4838-41DF-B54C-2D435326C06E}"
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "OpenSidecarModeOwner", "src\OpenSidecarModeOwner\OpenSidecarModeOwner.vcxproj", "{54F883D8-1DAE-4EF2-94E1-4AF3B4FF9B98}"
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "OpenSidecarModeClient", "src\OpenSidecarModeClient\OpenSidecarModeClient.vcxproj", "{23F66CE1-61AE-48DA-BD23-39D040C7475D}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|x64 = Debug|x64
+		Release|x64 = Release|x64
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{42E4C4DB-6DB4-4FF3-9CF2-4C50665BDF69}.Debug|x64.ActiveCfg = Debug|x64
+		{42E4C4DB-6DB4-4FF3-9CF2-4C50665BDF69}.Debug|x64.Build.0 = Debug|x64
+		{42E4C4DB-6DB4-4FF3-9CF2-4C50665BDF69}.Release|x64.ActiveCfg = Release|x64
+		{42E4C4DB-6DB4-4FF3-9CF2-4C50665BDF69}.Release|x64.Build.0 = Release|x64
+		{49748379-D9BE-40A4-A53E-19D9AAB86AE2}.Debug|x64.ActiveCfg = Debug|x64
+		{49748379-D9BE-40A4-A53E-19D9AAB86AE2}.Debug|x64.Build.0 = Debug|x64
+		{49748379-D9BE-40A4-A53E-19D9AAB86AE2}.Release|x64.ActiveCfg = Release|x64
+		{49748379-D9BE-40A4-A53E-19D9AAB86AE2}.Release|x64.Build.0 = Release|x64
+		{98AAEE12-7C87-4931-B3B5-2E67ABC4A70A}.Debug|x64.ActiveCfg = Debug|x64
+		{98AAEE12-7C87-4931-B3B5-2E67ABC4A70A}.Debug|x64.Build.0 = Debug|x64
+		{98AAEE12-7C87-4931-B3B5-2E67ABC4A70A}.Release|x64.ActiveCfg = Release|x64
+		{98AAEE12-7C87-4931-B3B5-2E67ABC4A70A}.Release|x64.Build.0 = Release|x64
+		{B9D2D5AF-4838-41DF-B54C-2D435326C06E}.Debug|x64.ActiveCfg = Debug|x64
+		{B9D2D5AF-4838-41DF-B54C-2D435326C06E}.Debug|x64.Build.0 = Debug|x64
+		{B9D2D5AF-4838-41DF-B54C-2D435326C06E}.Release|x64.ActiveCfg = Release|x64
+		{B9D2D5AF-4838-41DF-B54C-2D435326C06E}.Release|x64.Build.0 = Release|x64
+		{54F883D8-1DAE-4EF2-94E1-4AF3B4FF9B98}.Debug|x64.ActiveCfg = Debug|x64
+		{54F883D8-1DAE-4EF2-94E1-4AF3B4FF9B98}.Debug|x64.Build.0 = Debug|x64
+		{54F883D8-1DAE-4EF2-94E1-4AF3B4FF9B98}.Release|x64.ActiveCfg = Release|x64
+		{54F883D8-1DAE-4EF2-94E1-4AF3B4FF9B98}.Release|x64.Build.0 = Release|x64
+		{23F66CE1-61AE-48DA-BD23-39D040C7475D}.Debug|x64.ActiveCfg = Debug|x64
+		{23F66CE1-61AE-48DA-BD23-39D040C7475D}.Debug|x64.Build.0 = Debug|x64
+		{23F66CE1-61AE-48DA-BD23-39D040C7475D}.Release|x64.ActiveCfg = Release|x64
+		{23F66CE1-61AE-48DA-BD23-39D040C7475D}.Release|x64.Build.0 = Release|x64
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ExtensibilityGlobals) = postSolution
+		SolutionGuid = {E18F2D13-55DC-43A4-AC1C-D9E086521CED}
+	EndGlobalSection
+EndGlobal

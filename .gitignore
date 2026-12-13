@@ -1,0 +1,71 @@
+# Build outputs and Visual Studio state
+/build/
+.vs/
+**/x64/
+**/ARM64/
+**/Debug/
+**/Release/
+**/bin/
+**/obj/
+*.user
+*.suo
+*.VC.db
+*.obj
+*.pdb
+*.tlog
+*.idb
+*.ilk
+*.ipdb
+*.iobj
+*.log
+
+# Local runtime logs, captures, and temporary directories
+/artifacts/
+/run-logs/
+/captures/
+/OpenSidecar-Captures/
+/.task-tmp/
+/**/.task-tmp/
+/.tmp*/
+/tmp-*/
+*.pcap
+*.pcapng
+*.h264
+*.mp4
+*.bundle
+
+# Private local credentials and device targets (NEVER COMMIT)
+/.phase-a-private/
+*.dpapi
+*.pfx
+*.p12
+*.key
+*.pem
+*.cer
+*.cat
+*.mobileprovision
+*.mobileconfig
+*.known_hosts
+id_rsa*
+id_ed25519*
+mac-identity-*.json
+host-profile-*.json
+companion-link-*.txt
+identity-export-*.json
+credential-target*.json
+target.json
+/OpenSidecar-Transfer-*.zip
+/Transfer-*/
+
+# Per-host display-init profile, generated from your own Mac capture
+/profiles/display-init-profile.json
+
+# Local Python virtual environments and caches
+/.venv*/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+
+# Optional local OpenSSL runtime (fetch it yourself)
+/external/openssl/*.dll
