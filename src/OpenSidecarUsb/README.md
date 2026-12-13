@@ -9,10 +9,6 @@ and diagnostic raw usbmux stream are provided; this folder itself has no full
 usbmux daemon/pairing, IP stack, native enrollment or Sidecar session, and it
 sends no video. Those layers live in `src/OpenSidecarEncoder`.
 
-> **Public snapshot note.** Parts of this log link to private research notes that
-> are not part of this repository. The current verified state is in
-> `docs/status.md` and the evidence gates are in `docs/research.md`.
-
 Build with an installed WDK and check current readiness:
 
 ```powershell
@@ -67,7 +63,7 @@ IOCTL requires read/write access. Replies use ABI v2, fixed at 116 bytes;
 only status, public descriptors, endpoint addresses and class-request bytes are
 exposed. No serials, pairing records, account tokens or kernel pointers appear.
 Bulk IOCTLs have a separate bounded request/reply envelope. See
-[bulk readiness](../../research/usb-bulk-readiness-20261009.md) for lifetime,
+[the research notes](../../docs/research.md) for lifetime,
 cancellation and live verification requirements.
 `QueryPipes` returns cached actual packet sizes in a separate 16-byte v1 reply;
 it sends no USB request and is allowed during pending bulk IO. The direct mux
@@ -202,12 +198,12 @@ and NTB codec are joined in `tools/native-sidecar/native_usb.py`; a bounded
 `ncm_probe.py` is prepared. No actual bulk request has run against the iPad.
 `raw_usbmux_probe.py` additionally prepares direct lockdownd QueryType on usbmux
 pipes while this driver owns the device; see
-[raw mux readiness](../../research/raw-usbmux-readiness-20261009.md). This is a
+[the research notes](../../docs/research.md). This is a
 single diagnostic stream, not full usbmux daemon/pairing/native Sidecar support.
 
 `usb_coexistence_probe.py --prepare` prepares both NCM functions and runs their
 passive reads alongside raw usbmux QueryType on one handle, draining workers
-before deconfiguration. See [combined readiness](../../research/usb-coexistence-readiness-20261009.md)
+before deconfiguration. See [the research notes](../../docs/research.md)
 for the later hardware command and the current boot-policy gate. Offline tests
 cover orchestration only; physical coexistence remains unverified.
 

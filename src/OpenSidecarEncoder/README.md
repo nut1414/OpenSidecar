@@ -1,11 +1,10 @@
 # Native Windows encoder and protocol engineering notes
 
-> **Public snapshot note.** This is a working engineering log, not a polished
-> manual. Some links point to private research notes that are not part of this
-> repository, and some early paragraphs describe a stage before live Sidecar
-> admission was reached. The code in this directory and `docs/architecture.md`
-> are authoritative. Do not treat an old "not yet" sentence as the current
-> status; see `docs/status.md`.
+> **Snapshot note.** This is a working engineering log, not a polished manual.
+> Some early paragraphs describe a stage before live Sidecar admission was
+> reached. The code in this directory and `docs/architecture.md` are
+> authoritative. Do not treat an old "not yet" sentence as the current status;
+> see `docs/status.md`.
 
 `MediaFoundationVideoEncoder` accepts the BGRA D3D11 textures supplied by the
 existing display-capture path and writes an AVC/H.264 or HEVC/H.265 MP4. The
@@ -52,7 +51,7 @@ test exercises CPU conversion, software H.264 encoding, and SPS/PPS/IDR output:
 ```
 The WARP and full synthetic encode-to-NCM results, including their hardware
 limits, are recorded in
-[`native-avc-encoder-20261013.md`](../../research/native-avc-encoder-20261013.md).
+[the research notes](../../docs/research.md).
 
 `AvcAccessUnitQueue` copies units into a queue bounded by frame and byte limits.
 On overflow it drops dependent frames, waits for an IDR and asks the producer
@@ -221,7 +220,7 @@ focused regression for CLink response writes and RDLink verification. Media
 startup still requires the Network.framework path client UUID; it is distinct
 from `_streamID` and the Companion session counter, and its peer-visible source
 is unresolved. Test evidence and remaining integration limits are recorded in
-[`native-windows-rdlink-active-open-20261021.md`](../../research/native-windows-rdlink-active-open-20261021.md).
+[the research notes](../../docs/research.md).
 
 This client/client probe is diagnostic only and does not reproduce the
 observed native Mac initiation roles. The current Mac Sidecar trace records
@@ -581,7 +580,7 @@ The type-3 Sidecar media path has an explicit key-context entry point:
 and the session UUID bytes, appends the first 14 UUID bytes, then derives the
 suite-5 AES-256 key and salt. This 46-byte construction follows the exact
 Continuity Capture and AVConference traces in
-`research/ipad18-continuitycapture-cipherkey-trace-20261014.md`. It is ready to
+`docs/research.md`. It is ready to
 consume verified negotiated values, but the project has not yet received an
 accepted Sidecar stream key or session UUID from a live iPad session.
 `BuildSidecarMediaKey` rejects an all-zero UUID and clears its output on
@@ -733,7 +732,7 @@ uses a single checked decoder for the verified SidecarStream body shape.
 Rapport's decrypted `_c` to SidecarStream callback join and live peer
 correlation remain unverified, so reports are not routed to
 `NativeSidecarInputSink`. See
-[`macos-sidecarstream-opack-callback-boundary-20261023.md`](../../research/macos-sidecarstream-opack-callback-boundary-20261023.md).
+[the research notes](../../docs/research.md).
 `ConsumeNativeSidecarHidRelayRapportEvent` now provides a narrow callback
 adapter for that checked decode: it invokes a consumer only when the full
 Rapport event contains a valid SidecarStream report map, returns `S_FALSE` for
@@ -967,12 +966,12 @@ counts, but has not peer/session-correlated a live event or routed a report to
 input dispatch. The Mac-generated parent/child event-field mapping and Windows
 input semantics also remain incomplete. Exact
 static call-site bounds and remaining questions are recorded in
-[`ipad18-rapport-encrypted-event-data-boundary-20261023.md`](../../research/ipad18-rapport-encrypted-event-data-boundary-20261023.md).
+[the research notes](../../docs/research.md).
 The Mac receive and callback evidence is recorded in
-[`macos-sidecarstream-rapport-receive-join-20261023.md`](../../research/macos-sidecarstream-rapport-receive-join-20261023.md)
-and [`macos-sidecarstream-opack-callback-boundary-20261023.md`](../../research/macos-sidecarstream-opack-callback-boundary-20261023.md).
+[the research notes](../../docs/research.md)
+and [the research notes](../../docs/research.md).
 The earlier API-boundary findings remain in
-[`windows-sidecar-hidrelay-envelope-update-20261022.md`](../../tools/macos-lab/windows-sidecar-hidrelay-envelope-update-20261022.md).
+[the Mac helper notes](../../tools/macos-lab/README.md).
 The probe's authenticated-pump JSON now separately counts strict case-4..7
 report-shaped inner Data values under
 `inbound_hidrelay_sidecar_event_report_shape_candidates`, with a case bitmask
@@ -1098,10 +1097,10 @@ components cover the reverse server role; they do not implement the primary
 Windows-to-iPad client path. The current iPad advertises `rpVr=715.2`; the
 Windows sender needs to discover and resolve that dynamic endpoint before
 opening an outbound authenticated connection. See
-`research/native-windows-rdlink-discovery-20261021.md`.
+`docs/research.md`.
 The current Mac SSH retry and unresolved authenticated CLink-to-RDLink proof
 boundary are recorded in
-[`protocol-analysis-access-status-20261021.md`](../../research/protocol-analysis-access-status-20261021.md).
+[the research notes](../../docs/research.md).
 
 `NativeRdLinkDnsSdBrowser.h` adds a bounded Windows DNS-SD browse for
 `_rdlink._tcp.local`; its diagnostic mode reports only the number of service
@@ -1200,7 +1199,7 @@ The exact Mac SidecarRelay initializer also creates an `RPCompanionLinkClient`
 and sets its Companion Link service type to `com.apple.sidecar`; this
 corroborates the native meaning of the same `_sessionStart` field. The bounded,
 hash-verified trace and remaining advertisement-profile limits are documented
-in [`macos14-companion-link-host-init-20261021.md`](../../research/macos14-companion-link-host-init-20261021.md).
+in [the research notes](../../docs/research.md).
 SidecarRelay constructs that host before a separate private XPC event activates
 it; this is a Mac process lifecycle detail, not a Windows wire request.
 

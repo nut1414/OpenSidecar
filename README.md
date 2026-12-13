@@ -31,8 +31,6 @@ Sidecar receiver that is already part of iPadOS.
 It is not affiliated with Apple Inc. Read [DISCLAIMER.md](DISCLAIMER.md) and
 [SECURITY.md](SECURITY.md) before running anything on real hardware.
 
-> **This repository is private.** Authenticated access is required to clone it.
-
 ---
 
 ## What it does
