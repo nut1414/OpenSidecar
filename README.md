@@ -85,14 +85,6 @@ The findings, evidence gates and open questions are in
 
 ---
 
-## From the film
-
-![Frame from the OpenSidecar demo film.](docs/figures/film-frame.jpg)
-
-<sub>The demo film is a motion-graphics walkthrough of the build, not a raw screen recording. It ships with the separate website snapshot.</sub>
-
----
-
 ## Quick start
 
 The complete path — offline kit, Windows source build, macOS identity clone,
