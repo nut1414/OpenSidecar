@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/figures/concept-setup.jpg" alt="Concept illustration of a Windows laptop driving an iPad as a second display over a USB cable" width="860">
+  <img src="docs/figures/hero-setup.jpg" alt="Concept illustration of a Windows laptop driving an iPad as a second display over a USB cable" width="860">
   <br>
   <sub>Concept illustration, not a screenshot. The verified path is documented below.</sub>
 </p>
