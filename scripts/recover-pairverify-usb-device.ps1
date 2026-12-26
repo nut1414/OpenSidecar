@@ -1,7 +1,7 @@
 #Requires -Version 5.1
 #Requires -RunAsAdministrator
 [CmdletBinding()]
-param()
+param([string]$ExpectedInstance, [string]$ExpectedInf)
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'windows-platform.ps1')
 $repoRoot = Split-Path $PSScriptRoot -Parent
@@ -30,6 +30,10 @@ try {
     })
     if ($targets.Count -ne 1) { throw 'ambiguous_target' }
     $target = $targets[0]
+    if ($ExpectedInstance -and ($target.InstanceId -ne $ExpectedInstance -or !$ExpectedInf -or
+        (Get-PnpDeviceProperty -InstanceId $target.InstanceId -KeyName DEVPKEY_Device_DriverInfPath).Data -ne $ExpectedInf)) {
+        throw 'changed_target'
+    }
     $service = (Get-PnpDeviceProperty -InstanceId $target.InstanceId -KeyName 'DEVPKEY_Device_Service').Data
     if ($service -ne 'OpenSidecarUsbDriver') { throw 'wrong_service' }
     $before = Read-DriverPhase

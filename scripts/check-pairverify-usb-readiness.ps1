@@ -46,7 +46,7 @@ try {
     $driverQuery = [ordered]@{
         Attempted = $false; ExitCode = $null; Phase = $null; OperationStatus = $null
         Failure = $null; Win32Error = $null; Selected = $null; Configurations = $null
-        ControlStatus = $null; UsbStatus = $null; Ready = $false
+        ControlStatus = $null; UsbStatus = $null; InterfaceCount = $null; ModeReadback = $null; Ready = $false
     }
     $ctl = Join-Path (Get-OpenSidecarPackageRoot (Split-Path $PSScriptRoot -Parent)) 'usb-diagnostic-package\OpenSidecarUsbCtl.exe'
     if ($driverGatePassed -and (Test-Path -LiteralPath $ctl -PathType Leaf)) {
@@ -69,9 +69,12 @@ try {
                 $driverQuery.Configurations = [int]$Matches[2]
                 $driverQuery.Selected = [int]$Matches[3]
                 $driverQuery.OperationStatus = $Matches[4]
-            } elseif ([string]$line -match '^(?:Need exactly one diagnostic iPad; found \d+, )?(open|IOCTL|enumeration) error (\d{1,10})$') {
-                $driverQuery.Failure = $Matches[1]
-                $driverQuery.Win32Error = [long]$Matches[2]
+            } elseif ([string]$line -match '^GET_MODE=([0-9a-f]{8})$') {
+                $driverQuery.ModeReadback = $Matches[1].ToLowerInvariant()
+            } elseif ([string]$line -match '^(?:Need exactly one diagnostic iPad; found (\d{1,10}), )?(open|IOCTL|enumeration) error (\d{1,10})$') {
+                if ($Matches.ContainsKey(1)) { $driverQuery.InterfaceCount = [long]$Matches[1] }
+                $driverQuery.Failure = $Matches[2]
+                $driverQuery.Win32Error = [long]$Matches[3]
             } elseif ([string]$line -match '^last_control request=0x45 function=0x17 value=0x0 status=(0x[0-9a-f]{1,8}) usb_status=(0x[0-9a-f]{1,8}) ') {
                 $driverQuery.ControlStatus = $Matches[1]
                 $driverQuery.UsbStatus = $Matches[2]

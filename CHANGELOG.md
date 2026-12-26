@@ -4,6 +4,7 @@ All notable changes to the public snapshot. Dates are YYYY-MM-DD.
 
 ## 2026-12-26
 
+- Detect pending driver restarts and wait for the same iPad after a USB mode change. **Resume** checks the current mode without requesting another switch.
 - Add a Surface USB control test with a separate recovery file check and driver query result.
 - Load the USB signer check in a fresh restore session and verify trust before changing the device.
 - Added a native Windows ARM64 kit and a synthetic H.264 check for Surface Pro 12 inch.

@@ -169,6 +169,13 @@ $digest = Read-Host 'Reviewed USB test certificate SHA256 from the build log'
 .\scripts\test-surface-usb.ps1 -ReviewedCertificateSha256 $digest
 ```
 
+For an installed OpenSidecar driver, wait for **InterfaceReady = True**.
+Windows can show the new driver as healthy while Apple still owns the USB
+connection. If **RestartRequired = True**, unplug the iPad, reconnect it
+unlocked and run the check again. If the restart flag persists, save your
+work and restart Windows. The check requires one active diagnostic interface
+on the measured iPad. A blank interface result is normal on the Apple driver.
+
 Choose the command that matches the reported service.
 
 | Service | Command |
@@ -181,6 +188,17 @@ unlocked and connected. The test checks the installed driver and the recovery
 file, requests the USB mode at most once, starts both NCM interfaces and
 releases them. The test leaves the driver and certificate installed. A pass
 covers these USB controls only. The test does not authenticate or send video.
+
+If the iPad disconnected during a previous mode change, use **Resume**.
+It requires a fresh confirmation of the requested mode on the same iPad and
+stops if a new mode change would be needed. Add the optional **ProbeData**
+switch to check service discovery over the iPad's USB link for eight seconds.
+This can open a local TCP connection. It does not sign in. Keep the detailed
+logs local because they may contain routing information.
+
+```powershell
+.\scripts\test-surface-usb.ps1 -Action Resume -ProbeData -ReviewedCertificateSha256 $digest
+```
 
 If the test stops, check the latest `artifacts/usb-debug/surface-usb-*.json`.
 A blank `BindingSnapshotExists` means the check could not confirm whether

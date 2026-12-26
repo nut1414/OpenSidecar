@@ -13,9 +13,9 @@ the hardware rejection path and the Sidecar packetizer.
 On a physical Surface Pro 12 inch with Snapdragon X Plus, FFmpeg selected
 **QCOM Hardware Encoder - H264**. Synthetic video passed at 1440 × 1080 and
 2196 × 1464 at both 30 and 60 fps. At the panel resolution, 300 frames
-arrived at 60.22 fps in a paced 60 fps check. Windows also loaded the ARM64
-USB driver for one supported iPad with no device error. Playback and input
-on this Surface remain unverified.
+arrived at 60.22 fps in a paced 60 fps check. After reconnecting a supported iPad,
+Windows started the ARM64 driver and exposed one matching interface. A USB
+mode query succeeded. Playback and input on this Surface remain unverified.
 
 The live measurements below describe the upstream x64 setup.
 

@@ -584,10 +584,12 @@ try {
                     # a few seconds; retry the whole preparation while the probe
                     # still waits for its ready signal.
                     $prepared = $false
+                    # One reattachment may need several readiness checks.
+                    # Preserve whether SET_MODE was already sent across them.
+                    $sent = $false
                     for ($attempt = 0; $attempt -lt 12 -and !$process.HasExited -and
                         !($sessionStop -and (Test-Path -LiteralPath $sessionStop)); $attempt++) {
                         try {
-                            $sent = $false
                             & (Join-Path $PSScriptRoot 'prepare-pairverify-usb-mode.ps1') -ModeRequested ([ref]$sent) -ExpectedInstance $target[0].InstanceId -ExpectedInf $activeInf
                             if ($process.HasExited) { return }
                             $parents = @(Get-PnpDevice -PresentOnly | Where-Object InstanceId -Match '^USB\\VID_05AC&PID_12AB\\')

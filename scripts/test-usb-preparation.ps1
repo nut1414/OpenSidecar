@@ -109,6 +109,99 @@ if (!$guard) { throw 'Missing Surface target guard.' }
 }
 $checks += 6
 
+# The service can already name the new driver while Windows continues to
+# run the old stack. Reproduce that state without loading or opening a device.
+$interfaces = $tree.Find({ param($node)
+    $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Get-SurfaceUsbInterfaces'
+}, $true)
+if (!$interfaces) { throw 'Missing Surface interface check.' }
+& {
+    . ([scriptblock]::Create($interfaces.Extent.Text))
+    function Get-PnpDeviceProperty($InstanceId, $KeyName) {
+        if ($InstanceId -ne 'fixture' -or $KeyName -ne 'DEVPKEY_Device_DevNodeStatus') { throw 'Wrong device state query' }
+        [pscustomobject]@{Data=$devnode}
+    }
+    function Get-SurfaceUsbInterfaceCount([string]$id) {
+        if (!$id) { return $totalCount }
+        if ($id -ne 'fixture') { throw 'Wrong interface target' }
+        return $targetCount
+    }
+    foreach ($case in @(
+        @(0x0180610a, 0, 0, $true, $false),  # configured, old stack still active
+        @(0x0180610a, 1, 1, $true, $false),  # pending restart despite an interface
+        @(0x0180600a, 1, 1, $false, $true),
+        @(0x0180600a, 1, 0, $false, $false), # interface belongs to another device
+        @(0x0180600a, 2, 1, $false, $false),
+        @(0x01806002, 1, 1, $false, $false)  # not started
+    )) {
+        $devnode, $totalCount, $targetCount, $needsRestart, $isReady = $case
+        $state = Get-SurfaceUsbInterfaces 'fixture'
+        if ($state.RestartRequired -ne $needsRestart -or $state.Ready -ne $isReady -or
+            $state.Total -ne $totalCount -or $state.Matched -ne $targetCount) {
+            throw 'Incorrect USB interface readiness for a simulated driver transition.'
+        }
+    }
+}
+$checks += 6
+
+# Replay the Surface's dropped SET_MODE reply, a missing parent during
+# reattachment, and a late interface. The fake tool serves literal responses.
+$modeSource = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'prepare-pairverify-usb-mode.ps1'))
+$start = $modeSource.IndexOf('function Invoke-ModeControl')
+if ($start -lt 0) { throw 'USB mode orchestration not found.' }
+$modeTail = [scriptblock]::Create($modeSource.Substring($start))
+& {
+    $originalInstance = 'USB\VID_05AC&PID_12AB\0000000000000000'
+    $originalInf = 'oem9.inf'
+    function Start-Sleep($Milliseconds) {}
+    function Get-PnpDevice([switch]$PresentOnly) {
+        $state.Polls++
+        if ($state.Polls -eq 1 -or $case -eq 'never_returns') { return }
+        $id = if ($case -eq 'swapped') { 'USB\VID_05AC&PID_12AB\1111111111111111' } else { $originalInstance }
+        [pscustomobject]@{InstanceId=$id; Status='OK'}
+    }
+    function Get-PnpDeviceProperty($InstanceId, $KeyName) {
+        if ($InstanceId -ne $originalInstance) { throw 'Queried another iPad.' }
+        $value = if ($KeyName -eq 'DEVPKEY_Device_Service') { 'OpenSidecarUsbDriver' }
+            elseif ($case -eq 'new_driver') { 'oem10.inf' } else { $originalInf }
+        [pscustomobject]@{Data=$value}
+    }
+    $ctl = {
+        param($command)
+        $script:LASTEXITCODE = 0
+        if ($command -eq 'mode3') {
+            $state.Requests++
+            $script:LASTEXITCODE = 1
+            'IOCTL error 1167'
+            return
+        }
+        if ($command -ne 'status') { throw 'Unexpected control operation.' }
+        $state.Queries++
+        if ($state.Queries -eq 2) {
+            $script:LASTEXITCODE = 1
+            'Need exactly one diagnostic iPad; found 0, enumeration error 259'
+            return
+        }
+        'phase=1 configurations=4 selected=0 status=0x00000000'
+        if ($case -eq 'already_ready' -or $state.Queries -gt 2) { 'GET_MODE=05030300' }
+        else { 'GET_MODE=03030300' }
+    }
+    foreach ($case in 'cancelled','never_returns','swapped','new_driver','resume_only','already_ready') {
+        $state = @{Requests=0; Polls=0; Queries=0}
+        $CurrentModeOnly = $case -in 'resume_only','already_ready'
+        $requested = $false
+        $ModeRequested = [ref]$requested
+        $caught = $null
+        try { & $modeTail | Out-Null } catch { $caught = $_ }
+        $success = $case -in 'cancelled','already_ready'
+        if ($success -eq [bool]$caught -or $state.Requests -ne [int](!$CurrentModeOnly) -or
+            $requested -eq $CurrentModeOnly -or $state.Queries -ne $(if ($case -eq 'cancelled') { 3 } else { 1 })) {
+            throw "Wrong mode handling for $case. $caught"
+        }
+    }
+}
+$checks += 6
+
 # Execute the production runner's control/try/finally tail unchanged, supplying
 # a fake CLI function. Omit its environment/device setup, so no PnP/USB call,
 # executable launch, elevation or boot-policy mutation occurs in these checks.
