@@ -28,6 +28,15 @@ namespace OpenSidecar
     struct VideoEncoderSettings
     {
         UINT Width, Height, Fps, Bitrate, Gop;
+        UINT SampleSeconds = 0; // Session startup only needs three pictures.
+    };
+
+    struct VideoEncoderSample
+    {
+        UINT Frames = 0, Keyframes = 0, MaxSlices = 0;
+        long long FirstFrameMs = -1;
+        double DeliveredFps = 0;
+        bool QualcommEncoded = false;
     };
 
     // This is FFmpeg's selected transform, not the names of enumerated
@@ -57,9 +66,11 @@ namespace OpenSidecar
     // Exercise the same FFmpeg options, reader and Sidecar packetizer as a
     // session, without reading any desktop pixels or opening a USB device.
     inline const char* CheckVideoEncoder(const wchar_t* path, VideoCodec codec,
-        const VideoEncoderSettings& settings, bool& qualcommEncoded)
+        const VideoEncoderSettings& settings, VideoEncoderSample& sample)
     {
-        qualcommEncoded = false;
+        using Clock = std::chrono::steady_clock;
+        sample = VideoEncoderSample{};
+        const auto start = Clock::now();
         FfmpegAvcEncoder encoder;
         if (FAILED(encoder.Begin(settings.Width, settings.Height, settings.Width,
                 settings.Height, settings.Fps, settings.Bitrate, settings.Gop,
@@ -75,9 +86,12 @@ namespace OpenSidecar
         config.RtpClockRateHz = 24000;
         H264RtpPacketizer packetizer(config);
         std::vector<H264RtpPacket> packets;
-        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
-        UINT frames = 0;
-        while (encoder.Running() && std::chrono::steady_clock::now() < deadline)
+        const UINT target = settings.SampleSeconds ? settings.Fps * settings.SampleSeconds : 3;
+        const auto deadline = start + std::chrono::seconds(5 + 2 * settings.SampleSeconds);
+        auto lastFrame = start;
+        auto firstFrame = start;
+        while (encoder.Running() && Clock::now() < deadline &&
+            Clock::now() - lastFrame < std::chrono::seconds(5))
         {
             std::vector<FfmpegAvcEncoder::AccessUnit> units;
             encoder.Drain(units, std::chrono::milliseconds(100));
@@ -98,14 +112,27 @@ namespace OpenSidecar
                     if (type == 5) idr = true;
                 }
                 if (!slices || slices > 8) return "incompatible_slices";
-                if ((!frames || settings.Gop == 1) && !idr) return "missing_idr";
+                if ((!sample.Frames || settings.Gop == 1) && !idr) return "missing_idr";
                 if (FAILED(packetizer.PacketizeAccessUnit(data.data(), data.size(),
-                        (frames + 1) * config.RtpClockRateHz / settings.Fps, packets)) ||
+                        (sample.Frames + 1) * config.RtpClockRateHz / settings.Fps, packets)) ||
                     packets.empty() || packetizer.ConfigGroupsEmitted() == 0)
                     return "invalid_sidecar_frame";
-                if (++frames == 3)
+                if (!sample.Frames)
                 {
-                    qualcommEncoded = codec == VideoCodec::MediaFoundation && SelectedQualcommMft(log);
+                    firstFrame = unit.ReadyAt;
+                    sample.FirstFrameMs = std::chrono::duration_cast<std::chrono::milliseconds>(firstFrame - start).count();
+                }
+                lastFrame = unit.ReadyAt;
+                if (idr) ++sample.Keyframes;
+                if (slices > sample.MaxSlices) sample.MaxSlices = slices;
+                if (++sample.Frames == target)
+                {
+                    // With -re the input is paced. Measure arrival cadence after
+                    // the first complete frame, not maximum encoding throughput.
+                    const auto elapsed = std::chrono::duration<double>(lastFrame - firstFrame).count();
+                    if (settings.SampleSeconds && elapsed > 0)
+                        sample.DeliveredFps = (sample.Frames - 1) / elapsed;
+                    sample.QualcommEncoded = codec == VideoCodec::MediaFoundation && SelectedQualcommMft(log);
                     return nullptr;
                 }
             }
@@ -163,28 +190,33 @@ namespace OpenSidecar
         if (!automatic && !software && _wcsicmp(mode, L"hardware") != 0) return false;
         const auto inventory = FindHardwareH264();
         codec = software ? VideoCodec::X264 : VideoCodec::MediaFoundation;
-        bool qualcommEncoded = false;
-        const char* error = CheckVideoEncoder(path, codec, settings, qualcommEncoded);
+        VideoEncoderSample sample;
+        const char* error = CheckVideoEncoder(path, codec, settings, sample);
         const char* fallback = nullptr;
         if (automatic && error)
         {
             fallback = error;
             codec = VideoCodec::X264;
-            error = CheckVideoEncoder(path, codec, settings, qualcommEncoded);
+            error = CheckVideoEncoder(path, codec, settings, sample);
         }
+        char measured[32] = "null";
+        if (sample.DeliveredFps > 0)
+            std::snprintf(measured, sizeof(measured), "%.2f", sample.DeliveredFps);
         std::printf("{\"video_encoder_check\":%s,\"encoder\":\"%s\","
             "\"width\":%u,\"height\":%u,\"fps\":%u,\"hardware_error\":\"%s\","
             "\"hardware_mfts\":%d,\"qualcomm_registered\":%s,\"qualcomm_encoded\":%s,"
-            "\"error\":\"%s\"}\n", error ? "false" : "true", VideoCodecName(codec),
+            "\"frames\":%u,\"keyframes\":%u,\"max_slices\":%u,\"first_frame_ms\":%lld,"
+            "\"sample_fps\":%s,\"error\":\"%s\"}\n", error ? "false" : "true", VideoCodecName(codec),
             settings.Width, settings.Height, settings.Fps, fallback ? fallback : "",
             inventory.Registered, inventory.Qualcomm ? "true" : "false",
-            qualcommEncoded ? "true" : "false", error ? error : "");
+            sample.QualcommEncoded ? "true" : "false", sample.Frames, sample.Keyframes,
+            sample.MaxSlices, sample.FirstFrameMs, measured, error ? error : "");
         return !error;
     }
 
     inline int RunVideoEncoderCheck(int argc, wchar_t** argv)
     {
-        if (argc != 9) return 2;
+        if (argc != 9 && argc != 10) return 2;
         const auto number = [](const wchar_t* text) -> UINT {
             wchar_t* end = nullptr;
             const auto value = std::wcstoul(text, &end, 10);
@@ -192,6 +224,11 @@ namespace OpenSidecar
         };
         VideoEncoderSettings s{number(argv[4]), number(argv[5]), number(argv[6]),
             number(argv[7]), number(argv[8])};
+        if (argc == 10)
+        {
+            s.SampleSeconds = number(argv[9]);
+            if (!s.SampleSeconds || s.SampleSeconds > 30) return 2;
+        }
         if (s.Width < 640 || s.Width > 4096 || s.Width % 2 ||
             s.Height < 480 || s.Height > 4096 || s.Height % 2 ||
             s.Fps < 5 || s.Fps > 60 || s.Bitrate < 2'000'000 || s.Bitrate > 40'000'000 ||

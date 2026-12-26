@@ -24,6 +24,11 @@ From the extracted folder, run in PowerShell 7 as your normal user.
 .\scripts\check-surface-pro.ps1
 ```
 
+If the portable encoder is already included, double click `Check-Snapdragon.cmd`
+for a five second video test using Auto. Look for `"qualcomm_encoded":true`.
+This shortcut uses the bundled executables directly and needs no PowerShell
+or Python installation.
+
 The first command downloads and verifies a pinned ARM64 FFmpeg build. If the
 same build is present it only verifies the executable. The second uses
 synthetic frames and reads Windows device and boot information. It shows
@@ -45,6 +50,13 @@ returns an error. The second command tests software explicitly.
 .\scripts\test-video-encoder.ps1 -Mode Hardware
 .\scripts\test-video-encoder.ps1 -Mode Software
 ```
+
+For a longer check, run `.\scripts\test-video-encoder.ps1 -Mode Hardware -Seconds 5`.
+At 30 fps that checks 150 frames. `first_frame_ms` includes FFmpeg startup
+and the time until a complete picture reaches the reader. `sample_fps`
+measures subsequent picture arrivals from the paced test pattern. Check
+`keyframes` and `max_slices` to see how the driver grouped the pictures.
+This test excludes desktop capture, USB and iPad decoding.
 
 If `hardware_mfts` is `0`, check for Surface firmware and graphics driver
 updates through Windows Update. A value of `-1` means the inventory query

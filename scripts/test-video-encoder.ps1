@@ -1,5 +1,5 @@
 #Requires -Version 5.1
-# Generate three frames in memory, validate H.264 and run the Sidecar packetizer.
+# Check three synthetic frames by default, or sample a paced stream for up to 30 seconds.
 # This does not capture the screen, connect to a device or require elevation.
 [CmdletBinding()]
 param(
@@ -9,6 +9,7 @@ param(
     [ValidateRange(5,60)][int]$Fps = 30,
     [ValidateRange(2000000,40000000)][int]$Bitrate = 12000000,
     [ValidateRange(0,120)][int]$Gop = 0,
+    [ValidateRange(0,30)][int]$Seconds = 0,
     [string]$FfmpegPath = $env:OPENSIDECAR_FFMPEG_PATH,
     [string]$ProbePath,
     [switch]$ResolveOnly
@@ -28,7 +29,9 @@ if (!$ProbePath) { $ProbePath = Join-Path $root "build/$platform/Release/OpenSid
 Assert-OpenSidecarBinaryPlatform -Path $ProbePath -Platform $platform
 if (($Width % 2) -or ($Height % 2)) { throw 'H.264 width and height must be even.' }
 if (!$Gop) { $Gop = if ($Fps -ge 60) { 30 } else { 15 } }
-$output = & $ProbePath --test-video-encoder $FfmpegPath $Mode $Width $Height $Fps $Bitrate $Gop
+$arguments = @('--test-video-encoder', $FfmpegPath, $Mode, $Width, $Height, $Fps, $Bitrate, $Gop)
+if ($Seconds) { $arguments += $Seconds }
+$output = & $ProbePath @arguments
 $exitCode = $LASTEXITCODE
 if (!$output) { throw "The video encoder check could not run (exit $exitCode)." }
 $result = $output | ConvertFrom-Json

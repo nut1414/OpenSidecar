@@ -1,7 +1,7 @@
 name: Windows builds
 on:
   push:
-    branches: [main, feat/windows-arm64]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -53,7 +53,14 @@ jobs:
           }
           # Finish with a required successful invocation. The expected negative
           # hardware case above leaves PowerShell's native exit code set to 1.
-          ./scripts/test-video-encoder.ps1 -Mode Software
+          $sample = ./scripts/test-video-encoder.ps1 -Mode Software -Seconds 2
+          $sample | Format-List
+          if ($sample.frames -ne 60 -or $sample.keyframes -lt 2 -or $sample.first_frame_ms -lt 0 -or
+              $sample.sample_fps -le 0 -or $sample.qualcomm_encoded) { throw 'Unexpected H.264 sample' }
+      - name: Test the Surface double click launcher
+        if: "!cancelled() && matrix.platform == 'ARM64'"
+        shell: cmd
+        run: call Check-Snapdragon.cmd /batch
       - name: Exercise the Media Foundation options on a software MFT
         if: "!cancelled() && matrix.platform == 'ARM64'"
         run: |

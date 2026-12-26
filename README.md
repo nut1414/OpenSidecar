@@ -28,7 +28,8 @@ In the extracted folder, run these commands in PowerShell 7.
 .\scripts\check-surface-pro.ps1
 ```
 
-Choose **Auto** to try Snapdragon hardware first, **HW** to require hardware,
+With FFmpeg in place, double click `Check-Snapdragon.cmd` for a five second
+video check. In the app, choose **Auto** to try Snapdragon hardware first, **HW** to require hardware,
 or **CPU** to use x264. Look for `QualcommEncoded = True` to confirm the
 Snapdragon encoder processed frames. The local check works with Secure Boot
 enabled. The live USB path requires a lab machine that accepts test drivers.
