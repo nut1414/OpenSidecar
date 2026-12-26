@@ -1,10 +1,15 @@
 #pragma once
+#include <cstdio>
 #include "NcmIpv6MdnsDiscovery.h"
 
 namespace OpenSidecar
 {
     inline bool TestNcmIpv6UnicastMdns()
     {
+        const auto fail = [](const char* step) {
+            std::fprintf(stderr, "Unicast mDNS failed at %s\n", step);
+            return false;
+        };
         NcmIpv6MdnsConfig config{};
         config.Ncm = { 4096, 4, 0, 4, 4, 1500 };
         config.Network.SourceMac = { 2, 1, 2, 3, 4, 5 };
@@ -19,14 +24,14 @@ namespace OpenSidecar
         std::vector<uint8_t> ntb;
         NcmNtb16DecodedBlock block{};
         Ipv6UdpEthernetPacket query{};
-        if (!discovery.BuildQueryNtb(ntb) ||
-            !DecodeNcmNtb16(ntb.data(), ntb.size(), config.Ncm, false, block) || block.Frames.size() != 1 ||
-            !ParseIpv6UdpEthernetFrame(block.Frames[0].data(), block.Frames[0].size(), query) ||
-            query.DestinationAddress != config.Network.DestinationAddress ||
+        if (!discovery.BuildQueryNtb(ntb)) return fail("build query");
+        if (!DecodeNcmNtb16(ntb.data(), ntb.size(), config.Ncm, false, block) || block.Frames.size() != 1) return fail("decode query");
+        if (!ParseIpv6UdpEthernetFrame(block.Frames[0].data(), block.Frames[0].size(), query)) return fail("parse query");
+        if (query.DestinationAddress != config.Network.DestinationAddress ||
             query.DestinationMac != config.Network.DestinationMac ||
             query.SourcePort != 49153 || query.DestinationPort != 5353 || query.HopLimit != 255 ||
             query.Payload.size() < 12 || query.Payload[0] != 0x53 || query.Payload[1] != 0x43 ||
-            query.Payload[4] != 0 || query.Payload[5] != 3) return false;
+            query.Payload[4] != 0 || query.Payload[5] != 3) return fail("query fields");
 
         Ipv6UdpEthernetConfig response{};
         response.SourceMac = config.Network.DestinationMac;
@@ -41,30 +46,30 @@ namespace OpenSidecar
             return BuildIpv6UdpEthernetFrame(response, dns.data(), dns.size(), frame) &&
                 discovery.FeedFrame(frame.data(), frame.size(), endpoints);
         };
-        if (!accepted() || !endpoints.empty()) return false;
+        if (!accepted() || !endpoints.empty()) return fail("valid response");
         response.SourceMac[5] ^= 1;
-        if (accepted()) return false;
+        if (accepted()) return fail("mismatched MAC");
         response.SourceMac = config.Network.DestinationMac;
         response.SourceAddress[15] ^= 1;
-        if (accepted()) return false;
+        if (accepted()) return fail("mismatched IPv6 peer");
         response.SourceAddress = config.Network.DestinationAddress;
         dns[1] ^= 1;
-        if (accepted()) return false;
+        if (accepted()) return fail("wrong DNS ID");
         dns[1] ^= 1;
         response.DestinationAddress[15] ^= 1;
-        if (accepted()) return false;
+        if (accepted()) return fail("wrong destination");
 
         auto invalid = config;
         invalid.Network.DestinationMac = {};
-        if (NcmIpv6MdnsDiscovery(invalid).BuildQueryNtb(ntb)) return false;
+        if (NcmIpv6MdnsDiscovery(invalid).BuildQueryNtb(ntb)) return fail("zero MAC");
         invalid = config; invalid.Network.DestinationAddress = {};
-        if (NcmIpv6MdnsDiscovery(invalid).BuildQueryNtb(ntb)) return false;
+        if (NcmIpv6MdnsDiscovery(invalid).BuildQueryNtb(ntb)) return fail("zero IPv6 peer");
         config.DirectPeerUnicast = false;
         if (!NcmIpv6MdnsDiscovery(config).BuildQueryNtb(ntb) ||
             !DecodeNcmNtb16(ntb.data(), ntb.size(), config.Ncm, false, block) ||
             !ParseIpv6UdpEthernetFrame(block.Frames[0].data(), block.Frames[0].size(), query) ||
             query.DestinationAddress[0] != 0xFF || query.DestinationAddress[15] != 0xFB ||
-            query.DestinationMac != std::array<uint8_t, 6>{ 0x33, 0x33, 0, 0, 0, 0xFB }) return false;
+            query.DestinationMac != std::array<uint8_t, 6>{ 0x33, 0x33, 0, 0, 0, 0xFB }) return fail("multicast fallback");
         return true;
     }
 }

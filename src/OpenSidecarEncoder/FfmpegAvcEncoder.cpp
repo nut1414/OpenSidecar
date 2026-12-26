@@ -59,7 +59,7 @@ namespace OpenSidecar
         UINT OutWidth, UINT OutHeight,
         UINT Fps, UINT Bitrate, UINT KeyFrameSpacing,
         const wchar_t* FfmpegPath,
-        bool SyntheticSource, bool TryGpu)
+        Codec Encoder, bool SyntheticSource, bool TryGpu)
     {
         if (!SrcWidth || !SrcHeight || !OutWidth || !OutHeight || !Fps || !FfmpegPath)
         {
@@ -71,7 +71,7 @@ namespace OpenSidecar
         const bool selected = ResolveSelectedMonitorRect(m_CaptureX, m_CaptureY,
             m_CaptureWidth, m_CaptureHeight);
         wchar_t gpu[4]{};
-        const bool gpuRequested = TryGpu && !SyntheticSource &&
+        const bool gpuRequested = Encoder == Codec::Nvenc && TryGpu && !SyntheticSource &&
             GetEnvironmentVariableW(L"OPENSIDECAR_GPU_CAPTURE", gpu, 4) == 1 && gpu[0] == L'1';
         if (gpuRequested && !selected) return HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
         const int gpuIndex = gpuRequested && KeyFrameSpacing == 1 && m_CaptureWidth == OutWidth &&
@@ -139,20 +139,11 @@ namespace OpenSidecar
         wchar_t rateText[32]{};
         swprintf_s(rateText, L"%u", Fps);
         wchar_t bitrateText[32]{};
-        UINT effectiveBitrate = Bitrate;
-        wchar_t bitrateEnv[32]{};
-        if (GetEnvironmentVariableW(L"OPENSIDECAR_AVC_BITRATE", bitrateEnv,
-                static_cast<DWORD>(std::size(bitrateEnv))) > 0)
-        {
-            const unsigned long requested = wcstoul(bitrateEnv, nullptr, 10);
-            if (requested >= 2'000'000 && requested <= 40'000'000)
-                effectiveBitrate = static_cast<UINT>(requested);
-        }
-        swprintf_s(bitrateText, L"%u", effectiveBitrate);
+        swprintf_s(bitrateText, L"%u", Bitrate);
 
         // Keep the first raw frame read during probing so output stays aligned
         // with the capture timestamps queued by the sender.
-        std::wstring args = L"-hide_banner -loglevel error -nostdin -flush_packets 1 ";
+        std::wstring args = L"-hide_banner -loglevel error -nostdin ";
         if (m_GpuCapture)
         {
             // D3D11 textures go directly to NVENC; only compressed bytes
@@ -166,7 +157,7 @@ namespace OpenSidecar
             // Diagnostic animated source: proves whether the receiver keeps
             // presenting frames, independent of desktop capture.
             wchar_t lavfiText[160]{};
-            swprintf_s(lavfiText, L"testsrc2=s=%ux%u:r=%u", SrcWidth, SrcHeight, Fps);
+            swprintf_s(lavfiText, L"testsrc2=s=%ux%u:r=%u,format=bgra", OutWidth, OutHeight, Fps);
             args += L"-re -f lavfi -i " + Quote(lavfiText) + L" ";
         }
         else
@@ -183,25 +174,20 @@ namespace OpenSidecar
             }
         }
 
-        // zerolatency removes B-frames/lookahead so output order matches display
-        // order, but it also turns on x264 sliced threads (one slice per thread),
-        // which exceeds the iPad's 8-slice limit. Force a single slice per frame
-        // and disable sliced threading explicitly.
-        //
-        // OPENSIDECAR_AVC_ENCODER=nvenc selects the GPU encoder (RTX-class
-        // hardware). libx264 at 2576x2048 backpressures the capture pipe to
-        // ~13 fps; NVENC keeps the pipe drained so motion stays smooth.
-        wchar_t encoderKind[32]{};
-        const bool nvenc = m_GpuCapture || (
-            GetEnvironmentVariableW(L"OPENSIDECAR_AVC_ENCODER", encoderKind,
-                static_cast<DWORD>(std::size(encoderKind))) > 0 &&
-            (_wcsicmp(encoderKind, L"nvenc") == 0 ||
-                _wcsicmp(encoderKind, L"ffmpeg-nvenc") == 0));
-        args += m_GpuCapture ? L"-profile:v high " : L"-profile:v high -pix_fmt yuv420p ";
-        args += L"-b:v " + std::wstring(bitrateText) + L" ";
-        args += L"-g " + std::wstring(gopText) + L" -aud 1 ";
-        if (nvenc)
+        args += L"-b:v " + std::wstring(bitrateText) + L" -g " + gopText + L" ";
+        if (Encoder == Codec::MediaFoundation)
         {
+            // Request an asynchronous hardware MFT. h264_mf without
+            // hw_encoding selects the synchronous software encoder. Media
+            // Foundation needs NV12 and lacks the NVENC/x264 AUD option.
+            args += L"-c:v h264_mf -hw_encoding 1 -pix_fmt nv12 -profile:v 100 "
+                L"-rate_control cbr -bf 0 -flags +low_delay "
+                L"-bsf:v h264_metadata=aud=insert,filter_units=remove_types=12 ";
+        }
+        else if (Encoder == Codec::Nvenc)
+        {
+            args += L"-profile:v high -aud 1 ";
+            if (!m_GpuCapture) args += L"-pix_fmt yuv420p ";
             // FFmpeg queues NVENC output surfaces independently of frame reordering.
             wchar_t preset[8]{};
             const DWORD presetLen = GetEnvironmentVariableW(L"OPENSIDECAR_AVC_PRESET", preset, 8);
@@ -225,10 +211,12 @@ namespace OpenSidecar
         }
         else
         {
-            args += L"-c:v libx264 -preset ultrafast -tune zerolatency ";
+            // Disable sliced threading to stay within the iPad slice limit.
+            args += L"-c:v libx264 -profile:v high -pix_fmt yuv420p -aud 1 "
+                L"-preset ultrafast -tune zerolatency ";
             args += L"-x264-params slices=1:sliced-threads=0:cabac=1 ";
         }
-        args += L"-f h264 -";
+        args += L"-flush_packets 1 -f h264 -";
 
         STARTUPINFOW startup{};
         startup.cb = sizeof(startup);
@@ -254,7 +242,7 @@ namespace OpenSidecar
         }
         m_Process = process.hProcess;
         CloseHandle(process.hThread);
-        if (m_GpuCapture)
+        if (m_GpuCapture || SyntheticSource)
         {
             // Autonomous capture does not stop on stdin EOF. Tie the child
             // to this probe so Ctrl+C cannot leave a recorder running.
@@ -267,9 +255,10 @@ namespace OpenSidecar
             {
                 TerminateProcess(m_Process, 1);
                 End();
+                if (SyntheticSource) return E_FAIL;
                 std::printf("{\"gpu_fallback\":\"job_setup\"}\n");
                 return Begin(SrcWidth, SrcHeight, OutWidth, OutHeight, Fps, Bitrate,
-                    KeyFrameSpacing, FfmpegPath, false, false);
+                    KeyFrameSpacing, FfmpegPath, Encoder, false, false);
             }
         }
         m_Running = true;
@@ -293,7 +282,7 @@ namespace OpenSidecar
             m_Ready.clear();
             m_AccessUnitSequence = 0;
             return Begin(SrcWidth, SrcHeight, OutWidth, OutHeight, Fps, Bitrate,
-                KeyFrameSpacing, FfmpegPath, false, false);
+                KeyFrameSpacing, FfmpegPath, Encoder, false, false);
         }
 
         if (SyntheticSource)
@@ -347,29 +336,6 @@ namespace OpenSidecar
             ANTIALIASED_QUALITY, DEFAULT_PITCH, L"Consolas");
         m_FpsWindowStart = std::chrono::steady_clock::now();
         return S_OK;
-        // Desktop capture surface for CaptureAndSubmit.
-        m_ScreenDc = GetDC(nullptr);
-        if (!m_ScreenDc)
-        {
-            End();
-            return HRESULT_FROM_WIN32(GetLastError());
-        }
-        m_MemoryDc = CreateCompatibleDC(m_ScreenDc);
-        m_Bitmap = CreateCompatibleBitmap(m_ScreenDc, m_SrcWidth, m_SrcHeight);
-        if (!m_MemoryDc || !m_Bitmap)
-        {
-            End();
-            return HRESULT_FROM_WIN32(GetLastError());
-        }
-        SelectObject(m_MemoryDc, m_Bitmap);
-        m_BitmapInfo.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
-        m_BitmapInfo.bmiHeader.biWidth = static_cast<LONG>(m_SrcWidth);
-        m_BitmapInfo.bmiHeader.biHeight = -static_cast<LONG>(m_SrcHeight); // top-down
-        m_BitmapInfo.bmiHeader.biPlanes = 1;
-        m_BitmapInfo.bmiHeader.biBitCount = 32;
-        m_BitmapInfo.bmiHeader.biCompression = BI_RGB;
-        m_Bgra.resize(static_cast<size_t>(m_SrcWidth) * m_SrcHeight * 4);
-        return S_OK;
     }
 
     void FfmpegAvcEncoder::End()
@@ -381,6 +347,10 @@ namespace OpenSidecar
             CloseHandle(m_Stdin);
             m_Stdin = nullptr;
         }
+        // A misbehaving transform can stop consuming stdin or hang on
+        // drain. Close the child before joining a blocked pipe reader.
+        if (m_Process && WaitForSingleObject(m_Process, 1000) == WAIT_TIMEOUT)
+            TerminateProcess(m_Process, 1);
         if (m_Reader.joinable())
         {
             m_Reader.join();
@@ -389,6 +359,7 @@ namespace OpenSidecar
         if (m_MemoryDc && m_Bitmap) { DeleteObject(m_Bitmap); }
         if (m_HudFont) { DeleteObject(m_HudFont); m_HudFont = nullptr; }
         if (m_MemoryDc) { DeleteDC(m_MemoryDc); }
+        if (m_Dib) { DeleteObject(m_Dib); m_Dib = nullptr; m_DibBits = nullptr; }
         if (m_ScreenDc) { ReleaseDC(nullptr, m_ScreenDc); }
         m_MemoryDc = nullptr;
         m_Bitmap = nullptr;
@@ -954,7 +925,7 @@ namespace OpenSidecar
     {
         std::unique_lock<std::mutex> lock(m_Mutex);
         if (wait.count() > 0 && m_Ready.empty())
-            m_OutputReady.wait_for(lock, wait, [this] { return !m_Ready.empty(); });
+            m_OutputReady.wait_for(lock, wait, [this] { return !m_Ready.empty() || !m_Running; });
         const size_t count = m_Ready.size();
         while (!m_Ready.empty())
         {

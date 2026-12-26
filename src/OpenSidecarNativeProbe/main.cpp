@@ -24,7 +24,7 @@
 #include "../OpenSidecarEncoder/NativeSidecarPersistentRoute.h"
 #include "../OpenSidecarEncoder/NativeSidecarAvcRuntime.h"
 #include "../OpenSidecarEncoder/LiveAvcEncoder.h"
-#include "../OpenSidecarEncoder/FfmpegAvcEncoder.h"
+#include "VideoEncoderCheck.h"
 #include "../OpenSidecarEncoder/MediaPacing.h"
 #include "NativeProbeNcmChannel.h"
 #include "../OpenSidecarEncoder/CompanionCredentialLoader.h"
@@ -2276,6 +2276,8 @@ int wmain(int argc, wchar_t** argv)
         SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     std::setvbuf(stdout, nullptr, _IONBF, 0);
     std::setvbuf(stderr, nullptr, _IONBF, 0);
+    if (argc >= 2 && wcscmp(argv[1], L"--test-video-encoder") == 0)
+        return OpenSidecar::RunVideoEncoderCheck(argc, argv);
     // Startup-to-first-frame diagnostics: every media milestone reports its
     // offset from this point, so connection time is measurable from the log.
     const ULONGLONG processStartMs = GetTickCount64();
@@ -6572,6 +6574,9 @@ int wmain(int argc, wchar_t** argv)
                     // but decodes fewer pixels and buffers on the iPad. The
                     // display start announces half-size points at scale 2.
                     UINT customWidth = 0, customHeight = 0;
+#if defined(_M_ARM64)
+                    if (!haveGeometry) { customWidth = 1440; customHeight = 1080; }
+#endif
                     if (haveGeometry && !nativeGeometry)
                     {
                         unsigned long parsedWidth = 0, parsedHeight = 0;
@@ -6862,19 +6867,21 @@ int wmain(int argc, wchar_t** argv)
                             L"OPENSIDECAR_AVC_REPLAY", replayPath,
                             static_cast<DWORD>(std::size(replayPath))) > 0 &&
                         replayPath[0] != L'\0';
-                    // Live encoder selection: the Microsoft MFT's bitstream is
-                    // rejected by the iPad (kVTVideoDecoderBadDataErr), while a
-                    // libx264 stream through the same path renders. Set
-                    // OPENSIDECAR_AVC_ENCODER=ffmpeg (libx264) or nvenc /
-                    // ffmpeg-nvenc (GPU H.264) to stream the live desktop.
                     wchar_t encoderKind[64]{};
-                    const bool liveFfmpegMode =
-                        GetEnvironmentVariableW(
-                            L"OPENSIDECAR_AVC_ENCODER", encoderKind,
-                            static_cast<DWORD>(std::size(encoderKind))) > 0 &&
-                        (_wcsicmp(encoderKind, L"ffmpeg") == 0 ||
-                            _wcsicmp(encoderKind, L"nvenc") == 0 ||
-                            _wcsicmp(encoderKind, L"ffmpeg-nvenc") == 0);
+                    const DWORD encoderLength = GetEnvironmentVariableW(
+                        L"OPENSIDECAR_AVC_ENCODER", encoderKind,
+                        static_cast<DWORD>(std::size(encoderKind)));
+                    if (encoderLength >= std::size(encoderKind)) return E_INVALIDARG;
+#if defined(_M_ARM64)
+                    if (!encoderLength) wcscpy_s(encoderKind, L"auto");
+#endif
+                    const bool checkEncoder = _wcsicmp(encoderKind, L"auto") == 0 ||
+                        _wcsicmp(encoderKind, L"hardware") == 0;
+                    const bool useNvenc = _wcsicmp(encoderKind, L"nvenc") == 0 ||
+                        _wcsicmp(encoderKind, L"ffmpeg-nvenc") == 0;
+                    const bool useMf = _wcsicmp(encoderKind, L"ffmpeg-mf") == 0;
+                    const bool liveFfmpegMode = checkEncoder || useNvenc || useMf ||
+                        _wcsicmp(encoderKind, L"ffmpeg") == 0;
                     // Diagnostic: "testsrc" feeds an animated synthetic pattern
                     // instead of the desktop, to tell a frozen capture apart from
                     // a receiver that stops presenting frames.
@@ -7230,18 +7237,23 @@ int wmain(int argc, wchar_t** argv)
                     }
                     else if (SUCCEEDED(avcInitHr) && liveFfmpegMode)
                     {
-                        // Live desktop -> libx264 -> same RTP/SRTP/NCM path.
-                        // The Microsoft MFT's bitstream is rejected by the iPad's
-                        // hardware decoder, so the proven libx264 encoder drives
-                        // the live stream.
                         const UINT desktopWidth = static_cast<UINT>(GetSystemMetrics(SM_CXSCREEN));
                         const UINT desktopHeight = static_cast<UINT>(GetSystemMetrics(SM_CYSCREEN));
-                        // Stream at the display's native pixel geometry
-                        // (answer points x scale) and within the negotiated
-                        // 20-40 Mbps range instead of 6 Mbps.
                         const UINT outWidth = streamWidth;
                         const UINT outHeight = streamHeight;
-                        constexpr UINT kLiveBitrate = 20'000'000;
+#if defined(_M_ARM64)
+                        UINT liveBitrate = 12'000'000;
+#else
+                        UINT liveBitrate = 20'000'000;
+#endif
+                        wchar_t bitrateEnv[32]{};
+                        if (GetEnvironmentVariableW(L"OPENSIDECAR_AVC_BITRATE", bitrateEnv,
+                                static_cast<DWORD>(std::size(bitrateEnv))) > 0)
+                        {
+                            const unsigned long requested = wcstoul(bitrateEnv, nullptr, 10);
+                            if (requested >= 2'000'000 && requested <= 40'000'000)
+                                liveBitrate = static_cast<UINT>(requested);
+                        }
                         UINT liveFps = 30;
                         wchar_t fpsKind[16]{};
                         if (GetEnvironmentVariableW(L"OPENSIDECAR_AVC_FPS", fpsKind,
@@ -7262,18 +7274,32 @@ int wmain(int argc, wchar_t** argv)
                         }
                         std::unique_ptr<OpenSidecar::FfmpegAvcEncoder> liveFfmpegEncoder;
                         OpenSidecar::CaptureTransition transition{ OpenSidecar::LiveDisplayLayout::Read() };
+                        auto codec = useNvenc ? OpenSidecar::VideoCodec::Nvenc :
+                            (useMf ? OpenSidecar::VideoCodec::MediaFoundation : OpenSidecar::VideoCodec::X264);
+                        bool needsCheck = checkEncoder;
                         auto beginCapture = [&](bool tryGpu) -> HRESULT
                         {
                             const RECT& rect = transition.Layout.Target;
                             const auto open = [&](const wchar_t* path)
                             {
                                 liveFfmpegEncoder = std::make_unique<OpenSidecar::FfmpegAvcEncoder>();
+                                // For negotiated sizes, verify the actual output geometry
+                                // once, before sending any desktop frames to the receiver.
+                                if (needsCheck && !OpenSidecar::SelectVideoEncoder(path, encoderKind,
+                                        {outWidth, outHeight, liveFps, liveBitrate, liveGop}, codec))
+                                    return E_FAIL;
+                                needsCheck = false;
                                 return liveFfmpegEncoder->Begin(
                                     static_cast<UINT>((std::max)(1L, rect.right - rect.left)),
                                     static_cast<UINT>((std::max)(1L, rect.bottom - rect.top)),
-                                    outWidth, outHeight, liveFps, kLiveBitrate, liveGop, path,
+                                    outWidth, outHeight, liveFps, liveBitrate, liveGop, path, codec,
                                     syntheticSource, tryGpu && transition.Layout.Selected);
                             };
+                            wchar_t configuredPath[2048]{};
+                            const DWORD pathLength = GetEnvironmentVariableW(L"OPENSIDECAR_FFMPEG_PATH",
+                                configuredPath, static_cast<DWORD>(std::size(configuredPath)));
+                            if (pathLength >= std::size(configuredPath)) return E_INVALIDARG;
+                            if (pathLength) return open(configuredPath);
                             const HRESULT hr = open(L"ffmpeg.exe");
                             if (SUCCEEDED(hr)) return hr;
                             wchar_t localAppData[MAX_PATH]{};
@@ -7284,18 +7310,16 @@ int wmain(int argc, wchar_t** argv)
                                 ? hr : open(fallback.c_str());
                         };
                         encInitHr = beginCapture(true);
-                        std::printf("{\"ffmpeg_avc\":true,\"src_w\":%u,\"src_h\":%u,\"out_w\":%u,\"out_h\":%u,\"fps\":%u,\"gop\":%u,\"t_ms\":%llu,\"synthetic\":%s,\"encoder\":\"%ls\",\"cap_x\":%d,\"cap_y\":%d,\"cap_w\":%u,\"cap_h\":%u}\n",
-                            desktopWidth, desktopHeight, outWidth, outHeight,
-                            liveFps, liveGop,
-                            static_cast<unsigned long long>(GetTickCount64() - processStartMs),
-                            syntheticSource ? "true" : "false",
-                            _wcsicmp(encoderKind, L"nvenc") == 0 ||
-                                    _wcsicmp(encoderKind, L"ffmpeg-nvenc") == 0
-                                ? L"nvenc" : L"libx264",
-                            liveFfmpegEncoder->CaptureX(), liveFfmpegEncoder->CaptureY(),
-                            liveFfmpegEncoder->CaptureWidth(), liveFfmpegEncoder->CaptureHeight());
                         if (SUCCEEDED(encInitHr))
                         {
+                            std::printf("{\"ffmpeg_avc\":true,\"src_w\":%u,\"src_h\":%u,\"out_w\":%u,\"out_h\":%u,\"fps\":%u,\"gop\":%u,\"t_ms\":%llu,\"synthetic\":%s,\"encoder\":\"%s\",\"cap_x\":%d,\"cap_y\":%d,\"cap_w\":%u,\"cap_h\":%u}\n",
+                                desktopWidth, desktopHeight, outWidth, outHeight,
+                                liveFps, liveGop,
+                                static_cast<unsigned long long>(GetTickCount64() - processStartMs),
+                                syntheticSource ? "true" : "false",
+                                OpenSidecar::VideoCodecName(codec),
+                                liveFfmpegEncoder->CaptureX(), liveFfmpegEncoder->CaptureY(),
+                                liveFfmpegEncoder->CaptureWidth(), liveFfmpegEncoder->CaptureHeight());
                             std::vector<OpenSidecar::FfmpegAvcEncoder::AccessUnit> aus;
                             bool gpuCapture = liveFfmpegEncoder->GpuCapture();
                             std::printf("{\"capture_backend\":\"%s\"}\n",

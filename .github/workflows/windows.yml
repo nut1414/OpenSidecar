@@ -29,20 +29,32 @@ jobs:
           $tools = Resolve-OpenSidecarWindowsBuildToolchain
           $tools | Format-List
           if ($tools.HostPlatform -ne '${{ matrix.platform }}') { throw 'Unexpected host architecture' }
+      - name: Check network discovery
+        run: ./scripts/build-ncm-discovery-retry-test.ps1
       - name: Build probes
+        if: "!cancelled()"
         run: |
           ./scripts/build-native-probe.ps1
           ./scripts/build-native-probe.ps1 -UsbTriggerBuild
+      - name: Test ARM64 H.264 encoding
+        if: "!cancelled() && matrix.platform == 'ARM64'"
+        run: |
+          ./scripts/get-arm64-ffmpeg.ps1
+          $ffmpeg = './build/ARM64/ffmpeg/ffmpeg.exe'
+          if (!(& $ffmpeg -hide_banner -encoders | Select-String 'h264_mf')) { throw 'Missing h264_mf' }
+          ./scripts/test-video-encoder.ps1 -Mode Software
+          ./scripts/test-video-encoder.ps1 -Mode Auto
       - name: Build the session host and control panel
+        if: "!cancelled()"
         run: |
           ./scripts/build-session-host.ps1
           ./scripts/build-sidecar-ui.ps1
       - name: Run offline Windows tests
+        if: "!cancelled()"
         run: |
           ./scripts/test-windows-build.ps1
           ./scripts/test-usb-config-plan.ps1 -Synthetic
           ./scripts/test-native-rapport-session-start.ps1
-          ./scripts/build-ncm-discovery-retry-test.ps1
       - name: Check Python and USB session helpers
         if: "!cancelled() && matrix.platform == 'ARM64'"
         run: |

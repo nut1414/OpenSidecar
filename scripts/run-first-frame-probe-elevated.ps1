@@ -10,7 +10,7 @@ Set-Location $repoRoot
 $platform = Get-OpenSidecarPlatform
 $packageRoot = Get-OpenSidecarPackageRoot $repoRoot $platform
 $arm64 = $platform -eq 'ARM64'
-if ($arm64 -and $Gpu) { throw 'The GPU profile needs NVIDIA NVENC. Use the default ARM64 software profile.' }
+if ($arm64 -and $Gpu) { throw 'The GPU profile needs NVIDIA NVENC. Select Hardware or Auto in the ARM64 control panel.' }
 
 $builds = @{
     NoFiller = 'usb-nofiller'
@@ -295,8 +295,8 @@ if (Test-Path -LiteralPath $rtcpFile -PathType Leaf) {
 # Snapdragon does not provide NVIDIA NVENC. Also migrate saved x64 profiles
 # when launching directly from Task Scheduler without opening the UI first.
 if ($arm64) {
-    if (!$env:OPENSIDECAR_AVC_ENCODER -or $env:OPENSIDECAR_AVC_ENCODER -in 'nvenc','ffmpeg-nvenc') {
-        $env:OPENSIDECAR_AVC_ENCODER = 'ffmpeg'
+    if ($env:OPENSIDECAR_AVC_ENCODER -notin 'auto','hardware','ffmpeg') {
+        $env:OPENSIDECAR_AVC_ENCODER = 'auto'
     }
     if (!$env:OPENSIDECAR_AVC_BITRATE) { $env:OPENSIDECAR_AVC_BITRATE = '12000000' }
     if (!$env:OPENSIDECAR_AVC_FPS) { $env:OPENSIDECAR_AVC_FPS = '30' }
@@ -322,6 +322,26 @@ if ($Gpu) {
 try {
     Start-Transcript -LiteralPath $transcriptPath -Force | Out-Null
     Assert-OpenSidecarBinaryPlatform -Path $target -Platform $platform
+    if ($arm64 -and !$env:OPENSIDECAR_AVC_REPLAY) {
+        $videoCheck = Join-Path $PSScriptRoot 'test-video-encoder.ps1'
+        $env:OPENSIDECAR_FFMPEG_PATH = & $videoCheck -ResolveOnly
+        # Fixed profiles can be checked before USB setup. Native and Answer
+        # require the monitor or receiver size, so the probe checks them later.
+        if ($env:OPENSIDECAR_AVC_GEOMETRY -match '^(\d+)x(\d+)$') {
+            $videoArgs = @{
+                Width = [int]$Matches[1]
+                Height = [int]$Matches[2]
+                Mode = if ($env:OPENSIDECAR_AVC_ENCODER -eq 'ffmpeg') { 'Software' } else { $env:OPENSIDECAR_AVC_ENCODER }
+                Fps = [int]$env:OPENSIDECAR_AVC_FPS
+                Bitrate = [int]$env:OPENSIDECAR_AVC_BITRATE
+                Gop = [int]$env:OPENSIDECAR_AVC_GOP
+                ProbePath = $target
+            }
+            $video = & $videoCheck @videoArgs
+            $env:OPENSIDECAR_AVC_ENCODER = if ($video.encoder -eq 'h264_mf') { 'ffmpeg-mf' } else { 'ffmpeg' }
+            Write-Host "Checked $($video.encoder) at $($video.width) x $($video.height), $($video.fps) FPS."
+        }
+    }
     Invoke-SidecarConnectionLoop -StopPath $stopPath -Publish {
         param($phase, $attempt)
         $status.Phase = $phase
@@ -338,7 +358,9 @@ try {
 }
 catch {
     $status.ExitCode = 1
-    $status.Error = 'Session runner failed.'
+    $status.Error = if ($arm64 -and $status.Phase -eq 'Starting') {
+        'Startup check failed. Run scripts/test-video-encoder.ps1 and check the transcript.'
+    } else { 'Session runner failed.' }
 }
 finally {
     try { Stop-Transcript | Out-Null } catch {}

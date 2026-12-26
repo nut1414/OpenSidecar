@@ -51,9 +51,10 @@ $start = $runnerSource.IndexOf('$controlPassed = $false')
 if ($start -lt 0) { throw 'Runner tail not found; review the orchestration fixture' }
 $runnerTail = [scriptblock]::Create($runnerSource.Substring($start))
 foreach ($scenario in 'success','ipad18_success','duplicate_endpoint','wrong_direction','changed_usbmux','release_failure','selection_and_release_failure',
-        'mode3_success','mode3_reenum_cancelled','mode3_delayed_return','mode3_not_ready','mode3_timeout','initial_status_failure') {
+        'mode3_success','mode3_reenum_cancelled','mode3_delayed_return','mode3_not_ready','mode3_timeout','initial_status_failure','stop_requested') {
     $report = Join-Path $fixtureRoot ($scenario + '.log')
     Set-Content -LiteralPath $report -Value ''
+    $sessionStop = if ($scenario -eq 'stop_requested') { $report }
     $StartNcm = $true
     $SwitchMode = $scenario -like 'mode3_*'
     $EnumerationSeconds = 5
@@ -100,7 +101,7 @@ foreach ($scenario in 'success','ipad18_success','duplicate_endpoint','wrong_dir
     if (@($operations | Where-Object { $_ -eq 'release' }).Count -ne 1) { throw 'Cleanup must be attempted exactly once' }
     $log = Get-Content -LiteralPath $report -Raw
     if ($scenario -in 'success','ipad18_success','mode3_success','mode3_reenum_cancelled','mode3_delayed_return') {
-        if ($caught -or $log -notmatch 'PASS: USB control checks and deconfiguration') { throw 'Successful cleanup not reported' }
+        if ($caught -or $log -notmatch 'PASS: USB control checks and deconfiguration') { throw "Cleanup failed in $scenario. $caught" }
         if ($scenario -in 'mode3_success','mode3_reenum_cancelled','mode3_delayed_return') {
             if (@($operations | Where-Object { $_ -eq 'mode3' }).Count -ne 1 -or
                 $operations.IndexOf('status') -gt $operations.IndexOf('mode3') -or
@@ -115,6 +116,10 @@ foreach ($scenario in 'success','ipad18_success','duplicate_endpoint','wrong_dir
         }
     } else {
         if (!$caught -or $log -match 'PASS:') { throw 'Failed cleanup produced a success claim' }
+        if ($scenario -eq 'stop_requested' -and
+            ($caught.Exception.Message -ne 'Session stop requested.' -or $operations.Count -ne 1)) {
+            throw 'Stopped session must only attempt deconfiguration'
+        }
         if ($scenario -eq 'release_failure' -and $caught.Exception.Message -notlike '*deconfiguration failed*') { throw 'Cleanup failure was lost' }
         if ($scenario -eq 'selection_and_release_failure' -and $caught.Exception.Message -notlike '*Configuration-5 selection*') { throw 'Original control failure was masked' }
         if ($scenario -eq 'mode3_not_ready' -and

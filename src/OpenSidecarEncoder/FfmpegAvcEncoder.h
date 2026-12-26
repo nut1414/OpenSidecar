@@ -21,18 +21,14 @@ namespace OpenSidecar
     // DeviceID substring). Returns true when a non-primary monitor matched.
     bool ResolveSelectedMonitorRect(int& x, int& y, UINT& width, UINT& height);
 
-    // Live desktop -> H.264 via an external ffmpeg/libx264 process.
-    //
-    // The Microsoft H.264 MFT's output is rejected by the iPad's hardware
-    // decoder (kVTVideoDecoderBadDataErr) even when every SPS/PPS field matches
-    // the reference stream, while a libx264 stream through the same RTP/SRTP
-    // path renders. This class therefore captures the primary desktop with GDI
-    // and pipes raw BGRA frames into ffmpeg, which returns an Annex-B H.264
-    // stream with AUD-delimited access units. The probe then hands those access
-    // units to the existing packetizer/SRTP/NCM pipeline.
+    // Desktop capture and video encoding are separate choices. The same
+    // BGRA input can feed x264, a Windows hardware MFT or NVENC. All return
+    // AUD-delimited Annex B frames to the existing Sidecar packetizer.
     class FfmpegAvcEncoder
     {
     public:
+        enum class Codec { X264, MediaFoundation, Nvenc };
+
         struct AccessUnit
         {
             std::vector<uint8_t> Data;
@@ -52,7 +48,7 @@ namespace OpenSidecar
             UINT OutWidth, UINT OutHeight,
             UINT Fps, UINT Bitrate, UINT KeyFrameSpacing,
             const wchar_t* FfmpegPath,
-            bool SyntheticSource = false, bool TryGpu = true);
+            Codec Encoder, bool SyntheticSource = false, bool TryGpu = true);
         bool GpuCapture() const noexcept { return m_GpuCapture; }
         void End();
 

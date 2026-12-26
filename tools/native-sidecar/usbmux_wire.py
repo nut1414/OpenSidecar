@@ -555,10 +555,13 @@ class _InMemorySslStream:
         # Use the same library pair as this interpreter. Python on Windows
         # ARM64 ships OpenSSL 3. Never search PATH for a credentials library.
         if os.name == "nt":
+            import sysconfig
             dll_dir = os.path.dirname(_ssl.__file__)
             suffix = {3: "3", 1: "1_1"}.get(_ssl.OPENSSL_VERSION_INFO[0])
             if suffix is None:
                 raise MuxError("unsupported Python OpenSSL version")
+            if sysconfig.get_platform() == "win-arm64":
+                suffix += "-arm64"
             self._crypto = ctypes.CDLL(os.path.join(dll_dir, f"libcrypto-{suffix}.dll"))
             self._ssl = ctypes.CDLL(os.path.join(dll_dir, f"libssl-{suffix}.dll"))
         else:

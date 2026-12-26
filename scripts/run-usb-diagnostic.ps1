@@ -48,9 +48,6 @@ $ErrorActionPreference = 'Stop'
 $platform = Get-OpenSidecarPlatform
 . (Join-Path $PSScriptRoot 'sidecar-connection.ps1')
 $sessionStop = if ($NativeRdlinkRelayDisplay) { $env:OPENSIDECAR_STOP_FILE }
-function Assert-SessionWanted {
-    if ($sessionStop -and [IO.File]::Exists($sessionStop)) { throw 'Session stop requested.' }
-}
 if ($PromptWifiToggleAfterNcmStart -and !$NativeRdlinkVerify) {
     throw 'PromptWifiToggleAfterNcmStart requires NativeRdlinkVerify.'
 }
@@ -240,6 +237,9 @@ function Invoke-Diagnostic([string]$Command) {
     [pscustomobject]@{Exit=$code;Text=($output -join "`n")}
 }
 $controlPassed = $false
+function Assert-SessionWanted {
+    if ($sessionStop -and [IO.File]::Exists($sessionStop)) { throw 'Session stop requested.' }
+}
 $nativePairExit = $null
 function Get-ValidatedEndpoints([string]$Text, [switch]$Active, [switch]$Ncm4OnlyMode) {
     $matches = [regex]::Matches($Text, 'bulk_endpoints=([0-9a-f]{12})(?=\s|$)')
