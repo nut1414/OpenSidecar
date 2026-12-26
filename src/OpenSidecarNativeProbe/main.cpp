@@ -6556,10 +6556,8 @@ int wmain(int argc, wchar_t** argv)
                         return S_OK;
                     }
                 };
-                // Native 1:1 virtual-display mode: announce half the captured
-                // monitor size in points at scale 2 and stream exactly the
-                // monitor pixels, so the iPad shows the full surface with no
-                // scaling or letterboxing inside the stream.
+                // Native mode announces the captured monitor size in points
+                // at scale 2 and streams the monitor pixels at 1:1.
                 uint64_t nativeStreamWidth = 0, nativeStreamHeight = 0;
                 uint64_t nativeStartWidth = 0, nativeStartHeight = 0;
                 if (rdLinkRelayDisplay)
@@ -6600,8 +6598,16 @@ int wmain(int argc, wchar_t** argv)
                         {
                             int monitorX = 0, monitorY = 0;
                             UINT monitorWidth = 0, monitorHeight = 0;
-                            if (OpenSidecar::ResolveSelectedMonitorRect(monitorX, monitorY,
-                                    monitorWidth, monitorHeight) &&
+                            // The return value indicates a secondary monitor.
+                            // On a Surface mirroring its own panel, the call
+                            // still supplies the primary monitor's pixel size.
+                            bool useMonitorSize = OpenSidecar::ResolveSelectedMonitorRect(
+                                monitorX, monitorY, monitorWidth, monitorHeight);
+#if defined(_M_ARM64)
+                            if (!useMonitorSize)
+                                useMonitorSize = monitorWidth <= 4096 && monitorHeight <= 4096;
+#endif
+                            if (useMonitorSize &&
                                 monitorWidth >= 640 && monitorHeight >= 480 &&
                                 (monitorWidth % 2) == 0 && (monitorHeight % 2) == 0)
                             {
@@ -6687,13 +6693,7 @@ int wmain(int argc, wchar_t** argv)
                     SUCCEEDED(rdLinkUdpAcceptance->Status) && rdLinkUdpLocalPort != 0)
                 {
                     OpenSidecar::NativeSidecarAvcNcmSession avcSession;
-                    OpenSidecar::H264RtpPacketizerConfig packetizer{};
-                    packetizer.PayloadType = 123;
-                    packetizer.Ssrc = 0x43A9E66Bu;
-                    // The iPad's AVConference VideoReceiver clocks video at
-                    // 24 kHz (`videoTSRate=24000`); a live playout timeline
-                    // drifted at exactly 90/24 with the RFC 6184 default.
-                    packetizer.RtpClockRateHz = 24000;
+                    auto packetizer = OpenSidecar::SidecarVideoPacketizerConfig();
                     // The iPad's suite-7 ("non-RCCM2") receiver verifies an SRTP
                     // HMAC-SHA1 auth tag; our AES-CM transform was AUTH_NONE, so
                     // every packet failed `SRTPVerifyAuthenticationTag`. Append an
@@ -6710,31 +6710,6 @@ int wmain(int argc, wchar_t** argv)
                     // STAP aggregation-length errors). Standard SRTP keys the
                     // cipher at label 0, so use it here.
                     packetizer.SrtpCipherKeyLabel = 0x00;
-                    // Match the Mac's 910-byte media payload plus 20 bytes of RTP.
-                    // The SRTP authentication tag is added after packetization.
-                    packetizer.MaxPacketSize = 930;
-                    packetizer.InitialSequence = 1;
-                    packetizer.InitialRolloverCounter = 0;
-                    // The live Mac stream never uses 0 as a decoding-order value;
-                    // its captured DON was 0xba2d. Start at 1 so the first access
-                    // unit does not carry 0x0000 in bytes 2..3 of the media header.
-                    packetizer.InitialFrameBlockIndex = 1;
-                    // Apple RTP header extension (recovered from a live Mac->iPad
-                    // capture): the iPad's VideoPacketBuffer needs the per-frame
-                    // media-packet count or it reads videoPacketsExpected=0 and
-                    // frame assembly fails. Enabling it sets the X bit + 8-byte
-                    // extension, so the SRTP clear prefix grows 12 -> 20.
-                    packetizer.EmitAppleRtpExtension = true;
-                    // AVConference reconstructs a frame by concatenating packet
-                    // payloads; RFC-6184 FU-A framing is miscounted as too many
-                    // slices. Split the AU into raw MTU chunks instead (the MF
-                    // encoder would not honour slice control -> slice_control_applied
-                    // false), so concatenation reproduces the access unit exactly.
-                    packetizer.RawAccessUnitFragmentation = true;
-                    // Prepend the AVConference 0x3d per-packet media header
-                    // (DTrace-recovered from a live Mac->iPad stream): the iPad's
-                    // VideoPacketBuffer requires it before the H.264 bytes.
-                    packetizer.EmitAppleMediaHeader = true;
                     // stdout is unbuffered. Keep per-packet diagnostics off the
                     // live send path unless explicitly requested for a trace.
                     wchar_t groupTrace[2]{};

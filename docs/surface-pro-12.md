@@ -73,6 +73,12 @@ profile before choosing it in the panel.
 Open `.\build\ARM64\Release\OpenSidecarUi.exe`. Under **Profile** the default
 is **Auto**, 1440 × 1080 at 30 fps, 12 Mbps and **Fit**. This is a starting
 point for an iPad. Fit preserves the Surface display's aspect ratio.
+**Native** uses the selected monitor's pixels. When mirroring the built-in
+panel in landscape, try the following check before selecting Native.
+
+```powershell
+.\scripts\test-video-encoder.ps1 -Mode Hardware -Width 2196 -Height 1464 -Seconds 5
+```
 
 | Control | What it does |
 |---|---|
@@ -104,8 +110,9 @@ Run the check above to verify the driver on your X Plus.
 
 OpenSidecar requests H.264 High profile, no B frames, constant bitrate and
 low delay. It [inserts access unit delimiters and removes filler](https://ffmpeg.org/ffmpeg-bitstream-filters.html#h264_005fmetadata)
-before the existing packetizer. The probe requires a keyframe, configuration
-data and one to eight slices per picture. A passing run covers local encoding
+before packetization. Both paths limit RTP packets to 930 bytes. The test
+requires a keyframe, configuration data and one to eight slices per picture.
+A passing run covers local encoding
 and packetization. A physical iPad is needed to verify playback and input.
 
 ## Run a live session on a prepared test machine

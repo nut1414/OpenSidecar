@@ -25,6 +25,45 @@ namespace OpenSidecar
         }
     }
 
+    // Share the receiver's packet format and payload budget with the live
+    // sender. Image dimensions and session-specific settings are filled later.
+    inline H264RtpPacketizerConfig SidecarVideoPacketizerConfig()
+    {
+        H264RtpPacketizerConfig packetizer{};
+        packetizer.PayloadType = 123;
+        packetizer.Ssrc = 0x43A9E66Bu;
+        // The iPad's AVConference VideoReceiver clocks video at
+        // 24 kHz (`videoTSRate=24000`); a live playout timeline
+        // drifted at exactly 90/24 with the RFC 6184 default.
+        packetizer.RtpClockRateHz = 24000;
+        // Match the Mac's 910-byte media payload plus 20 bytes of RTP.
+        // The SRTP authentication tag is added after packetization.
+        packetizer.MaxPacketSize = 930;
+        packetizer.InitialSequence = 1;
+        packetizer.InitialRolloverCounter = 0;
+        // The live Mac stream never uses 0 as a decoding-order value;
+        // its captured DON was 0xba2d. Start at 1 so the first access
+        // unit does not carry 0x0000 in bytes 2..3 of the media header.
+        packetizer.InitialFrameBlockIndex = 1;
+        // Apple RTP header extension (recovered from a live Mac->iPad
+        // capture): the iPad's VideoPacketBuffer needs the per-frame
+        // media-packet count or it reads videoPacketsExpected=0 and
+        // frame assembly fails. Enabling it sets the X bit + 8-byte
+        // extension, so the SRTP clear prefix grows 12 -> 20.
+        packetizer.EmitAppleRtpExtension = true;
+        // AVConference reconstructs a frame by concatenating packet
+        // payloads; RFC-6184 FU-A framing is miscounted as too many
+        // slices. Split the AU into raw MTU chunks instead (the MF
+        // encoder would not honour slice control -> slice_control_applied
+        // false), so concatenation reproduces the access unit exactly.
+        packetizer.RawAccessUnitFragmentation = true;
+        // Prepend the AVConference 0x3d per-packet media header
+        // (DTrace-recovered from a live Mac->iPad stream): the iPad's
+        // VideoPacketBuffer requires it before the H.264 bytes.
+        packetizer.EmitAppleMediaHeader = true;
+        return packetizer;
+    }
+
     struct VideoEncoderSettings
     {
         UINT Width, Height, Fps, Bitrate, Gop;
@@ -77,13 +116,9 @@ namespace OpenSidecar
                 path, codec, true, false)))
             return "launch_failed";
 
-        H264RtpPacketizerConfig config{};
-        config.EmitAppleRtpExtension = true;
-        config.RawAccessUnitFragmentation = true;
-        config.EmitAppleMediaHeader = true;
+        auto config = SidecarVideoPacketizerConfig();
         config.AppleVideoWidth = static_cast<uint16_t>(settings.Width);
         config.AppleVideoHeight = static_cast<uint16_t>(settings.Height);
-        config.RtpClockRateHz = 24000;
         H264RtpPacketizer packetizer(config);
         std::vector<H264RtpPacket> packets;
         const UINT target = settings.SampleSeconds ? settings.Fps * settings.SampleSeconds : 3;
@@ -117,6 +152,8 @@ namespace OpenSidecar
                         (sample.Frames + 1) * config.RtpClockRateHz / settings.Fps, packets)) ||
                     packets.empty() || packetizer.ConfigGroupsEmitted() == 0)
                     return "invalid_sidecar_frame";
+                for (const auto& packet : packets)
+                    if (packet.Bytes.size() > config.MaxPacketSize) return "oversized_packet";
                 if (!sample.Frames)
                 {
                     firstFrame = unit.ReadyAt;
