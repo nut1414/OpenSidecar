@@ -33,8 +33,8 @@ $sysSignature = Get-AuthenticodeSignature -LiteralPath $sysPath
 $catSignature = Get-AuthenticodeSignature -LiteralPath $catPath
 if (-not $sysSignature.SignerCertificate -or -not $catSignature.SignerCertificate -or
     $sysSignature.SignerCertificate.Thumbprint -ne $catSignature.SignerCertificate.Thumbprint -or
-    -not (Test-UsbDiagnosticAuthenticodeFile -Path $sysPath -ExpectedSigner $sysSignature.SignerCertificate.Thumbprint) -or
-    -not (Test-UsbDiagnosticAuthenticodeFile -Path $catPath -ExpectedSigner $sysSignature.SignerCertificate.Thumbprint)) {
+    -not (Test-OpenSidecarAuthenticodeFile -Path $sysPath -ExpectedSigner $sysSignature.SignerCertificate.Thumbprint) -or
+    -not (Test-OpenSidecarAuthenticodeFile -Path $catPath -ExpectedSigner $sysSignature.SignerCertificate.Thumbprint)) {
     throw 'Driver and catalog must have intact signatures from the same WDK test signer'
 }
 Export-Certificate -Cert $sysSignature.SignerCertificate -FilePath (Join-Path $package 'OpenSidecarUsbDriver.cer') | Out-Null
@@ -53,4 +53,5 @@ if (!$Synthetic) {
     . (Join-Path $PSScriptRoot 'usb-driver-environment.ps1')
     Get-UsbDriverEnvironment | Format-List
 }
+Write-Output "USB test certificate SHA256: $((Get-FileHash -LiteralPath (Join-Path $package 'OpenSidecarUsbDriver.cer') -Algorithm SHA256).Hash)"
 Write-Output "Test-signed diagnostic package prepared: $package. No driver installed; no boot settings changed."

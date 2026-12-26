@@ -16,34 +16,6 @@ function Get-UsbDiagnosticSourceHashes {
     return $hashes
 }
 
-function Test-UsbDiagnosticAuthenticodeFile {
-    param(
-        [Parameter(Mandatory)][string]$Path,
-        [Parameter(Mandatory)][string]$ExpectedSigner
-    )
-    $signature = Get-AuthenticodeSignature -LiteralPath $Path
-    if (!$signature.SignerCertificate -or
-        $signature.SignerCertificate.Thumbprint -ne $ExpectedSigner) { return $false }
-    if ($signature.Status -eq 'Valid') { return $true }
-    if ($signature.Status -ne 'UnknownError' -or
-        $signature.SignerCertificate.Subject -ne $signature.SignerCertificate.Issuer) { return $false }
-
-    # WDK test certificates are self-signed. Accept only the isolated
-    # UntrustedRoot chain result for package integrity; never add the test root
-    # to a trust store or treat the package as loadable under the current policy.
-    $chain = [Security.Cryptography.X509Certificates.X509Chain]::new()
-    try {
-        $chain.ChainPolicy.RevocationMode =
-            [Security.Cryptography.X509Certificates.X509RevocationMode]::NoCheck
-        $trusted = $chain.Build($signature.SignerCertificate)
-        $statuses = @($chain.ChainStatus | ForEach-Object { $_.Status })
-        return !$trusted -and $statuses.Count -eq 1 -and
-            $statuses[0] -eq [Security.Cryptography.X509Certificates.X509ChainStatusFlags]::UntrustedRoot
-    } finally {
-        $chain.Dispose()
-    }
-}
-
 function Test-UsbDiagnosticPackage {
     param(
         [Parameter(Mandatory)][string]$RepoRoot,
@@ -82,9 +54,40 @@ function Test-UsbDiagnosticPackage {
     $cert = [Security.Cryptography.X509Certificates.X509Certificate2]::new((Join-Path $package 'OpenSidecarUsbDriver.cer'))
     if ($cert.HasPrivateKey -or $cert.Thumbprint -ne $manifest.Signer) { throw 'Unexpected diagnostic public certificate' }
     foreach ($name in 'OpenSidecarUsbDriver.sys','opensidecarusbdriver.cat') {
-        if (-not (Test-UsbDiagnosticAuthenticodeFile -Path (Join-Path $package $name) -ExpectedSigner $manifest.Signer)) {
+        if (-not (Test-OpenSidecarAuthenticodeFile -Path (Join-Path $package $name) -ExpectedSigner $manifest.Signer)) {
             throw "Diagnostic signature or signer mismatch: $name"
         }
     }
     [pscustomobject]@{Version=2;Platform=$Platform;FileCount=$names.Count;SourceCount=$current.Count;SignaturesValid=$true;SourcesMatch=$true}
+}
+
+# Binding has a stricter policy than offline inspection. On the first install
+# the lab operator must match an untrusted test certificate to a digest from
+# the original build. Once installed, Windows must validate both signatures.
+function Assert-UsbDiagnosticBindingSigner {
+    param(
+        [Parameter(Mandatory)][string]$PackagePath,
+        [Parameter(Mandatory)][string]$ExpectedSigner,
+        [string]$ReviewedCertificateSha256
+    )
+    $certificate = Join-Path $PackagePath 'OpenSidecarUsbDriver.cer'
+    if ($ReviewedCertificateSha256 -and
+        ($ReviewedCertificateSha256 -notmatch '^[0-9A-F]{64}$' -or
+         $ReviewedCertificateSha256 -ne (Get-FileHash -LiteralPath $certificate -Algorithm SHA256).Hash)) {
+        throw 'Reviewed USB certificate digest does not match this build.'
+    }
+    foreach ($name in 'OpenSidecarUsbDriver.sys','opensidecarusbdriver.cat') {
+        $path = Join-Path $PackagePath $name
+        $signature = Get-AuthenticodeSignature -LiteralPath $path
+        if (!$signature.SignerCertificate -or $signature.SignerCertificate.Thumbprint -ne $ExpectedSigner) {
+            throw "Unexpected USB signer for $name."
+        }
+        if ($signature.Status -eq 'Valid') { continue }
+        if (!$ReviewedCertificateSha256) {
+            throw 'USB signer is not trusted. For a new lab package, supply -ReviewedCertificateSha256 from the verified build log.'
+        }
+        if (!(Test-OpenSidecarAuthenticodeFile -Path $path -ExpectedSigner $ExpectedSigner)) {
+            throw "Invalid USB signature for $name."
+        }
+    }
 }

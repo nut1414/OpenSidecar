@@ -20,6 +20,23 @@ foreach ($property in $manifest.Sources.PSObject.Properties) {
 }
 Test-UsbDiagnosticPackage -RepoRoot $fixtureRoot | Out-Null
 $checks = 1
+$pin = $manifest.Hashes.'OpenSidecarUsbDriver.cer'
+Assert-UsbDiagnosticBindingSigner -PackagePath $fixturePackage -ExpectedSigner $manifest.Signer -ReviewedCertificateSha256 $pin
+$checks++
+$wrongPin = if ($pin.StartsWith('0')) { '1' + $pin.Substring(1) } else { '0' + $pin.Substring(1) }
+$rejected = $false
+try {
+    Assert-UsbDiagnosticBindingSigner -PackagePath $fixturePackage -ExpectedSigner $manifest.Signer -ReviewedCertificateSha256 $wrongPin
+} catch { $rejected = $_.Exception.Message -match 'digest does not match' }
+if (!$rejected) { throw 'An unrelated certificate digest was accepted.' }
+$checks++
+if ((Get-AuthenticodeSignature -LiteralPath (Join-Path $fixturePackage 'OpenSidecarUsbDriver.sys')).Status -ne 'Valid') {
+    $rejected = $false
+    try { Assert-UsbDiagnosticBindingSigner -PackagePath $fixturePackage -ExpectedSigner $manifest.Signer }
+    catch { $rejected = $_.Exception.Message -match 'not trusted' }
+    if (!$rejected) { throw 'An untrusted signer was accepted without review.' }
+    $checks++
+}
 function Expect-PackageRejection([string]$Text) {
     $caught = $null
     try { Test-UsbDiagnosticPackage -RepoRoot $fixtureRoot | Out-Null } catch { $caught = $_ }

@@ -1,6 +1,10 @@
 #Requires -RunAsAdministrator
 [CmdletBinding()]
-param([switch]$Restore, [switch]$CheckOnly)
+param(
+    [switch]$Restore,
+    [switch]$CheckOnly,
+    [ValidatePattern('^[0-9a-fA-F]{64}$')][string]$ReviewedCertificateSha256
+)
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'windows-platform.ps1')
 $repoRoot = Split-Path $PSScriptRoot -Parent
@@ -501,7 +505,10 @@ if ($Restore) {
     }
     $reboot = $false
     if ($service -eq 'OpenSidecarUsbDriver') {
-        $reboot = [OpenSidecarUsbBind]::Apply($originalInf)
+        # Require ordinary Windows trust after the recorded certificate imports.
+# If verification fails, keep the protected snapshot for -Restore.
+Assert-UsbDiagnosticBindingSigner -PackagePath $package -ExpectedSigner $expectedUsbDiagnosticSigner
+$reboot = [OpenSidecarUsbBind]::Apply($originalInf)
     }
     if ($reboot) {
         throw 'Windows requested a restart to restore Apple binding. Trust cleanup was deferred; keep the snapshot and verify after restart.'
@@ -677,13 +684,11 @@ Test-UsbDiagnosticPackage -RepoRoot $repoRoot | Out-Null
 $manifest = Get-Content (Join-Path $package 'manifest.json') -Raw | ConvertFrom-Json
 $certPath = Join-Path $package 'OpenSidecarUsbDriver.cer'
 $cert = [Security.Cryptography.X509Certificates.X509Certificate2]::new($certPath)
-foreach ($name in 'OpenSidecarUsbDriver.sys','opensidecarusbdriver.cat') {
-    $signature = Get-AuthenticodeSignature (Join-Path $package $name)
-    if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Thumbprint -ne $cert.Thumbprint -or
-        $cert.Thumbprint -ne $manifest.Signer -or $cert.Thumbprint -cne $expectedUsbDiagnosticSigner) {
-        throw 'Package signature does not match the locally reviewed USB diagnostic signer'
-    }
+if ($cert.Thumbprint -cne $expectedUsbDiagnosticSigner -or $cert.Thumbprint -ne $manifest.Signer) {
+    throw 'USB certificate changed during package verification.'
 }
+Assert-UsbDiagnosticBindingSigner -PackagePath $package -ExpectedSigner $expectedUsbDiagnosticSigner `
+    -ReviewedCertificateSha256 $ReviewedCertificateSha256
 $packageIdentity = [pscustomobject]@{
     InfHash = $manifest.Hashes.PSObject.Properties['OpenSidecarUsbDriver.inf'].Value
     SysHash = $manifest.Hashes.PSObject.Properties['OpenSidecarUsbDriver.sys'].Value
@@ -729,5 +734,8 @@ Protect-BindingSnapshotFile
 foreach ($store in 'Cert:\LocalMachine\Root','Cert:\LocalMachine\TrustedPublisher') {
     Import-Certificate -FilePath $certPath -CertStoreLocation $store | Out-Null
 }
+# Require ordinary Windows trust after the recorded certificate imports.
+# If verification fails, keep the protected snapshot for -Restore.
+Assert-UsbDiagnosticBindingSigner -PackagePath $package -ExpectedSigner $expectedUsbDiagnosticSigner
 $reboot = [OpenSidecarUsbBind]::Apply((Join-Path $package 'OpenSidecarUsbDriver.inf'))
 Write-Output "Diagnostic binding applied; restart requested by Windows: $reboot. No restart performed. Saved snapshot: $statePath"

@@ -16,7 +16,7 @@ if (Test-Path -LiteralPath $destination) {
 }
 $release = 'autobuild-2026-11-30-12-45'
 $name = 'ffmpeg-n8.1.3-1018-g945159fc5b-winarm64-gpl-8.1'
-$url = "https://github.com/BtbN/FFmpeg-Builds/releases/download/$release/$name.zip"
+$url = "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/$release/$name.zip"
 $archive = Join-Path ([IO.Path]::GetTempPath()) ([IO.Path]::GetRandomFileName())
 try {
     Invoke-WebRequest -Uri $url -OutFile $archive

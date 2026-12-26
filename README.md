@@ -11,10 +11,28 @@
 
 <p align="center">
   <img alt="Status" src="https://img.shields.io/badge/status-research%20preview-0F5C66?style=flat-square">
-  <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%2011%20x64-1F6FEB?style=flat-square">
+  <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%2011%20ARM64%20%7C%20x64-1F6FEB?style=flat-square">
   <img alt="iPadOS" src="https://img.shields.io/badge/iPadOS-26%20tested-111111?style=flat-square">
   <img alt="License" src="https://img.shields.io/badge/license-MIT-2EA44F?style=flat-square">
 </p>
+
+## Surface Pro 12 inch and Windows ARM64
+
+This fork adds native Windows ARM64 programs and test drivers. Start with the
+[Surface Pro 12 inch guide](docs/surface-pro-12.md) and the complete
+[ARM64 kit from a successful main build](https://github.com/nut1414/OpenSidecar/actions/workflows/windows.yml?query=branch%3Amain).
+In the extracted folder, run these commands in PowerShell 7.
+
+```powershell
+.\scripts\get-arm64-ffmpeg.ps1
+.\scripts\check-surface-pro.ps1
+```
+
+Choose **Auto** to try Snapdragon hardware first, **HW** to require hardware,
+or **CPU** to use x264. Look for `QualcommEncoded = True` to confirm the
+Snapdragon encoder processed frames. The local check works with Secure Boot
+enabled. The live USB path requires a lab machine that accepts test drivers.
+The results below were measured on the upstream x64 hardware.
 
 <p align="center">
   <img src="docs/figures/hero-setup.jpg" alt="Concept illustration of a Windows laptop driving an iPad as a second display over a USB cable" width="860">
@@ -24,7 +42,7 @@
 
 **OpenSidecar** is an independent interoperability and research project. Windows
 presents a virtual secondary display, authenticates with the iPad over Apple's
-USB Sidecar transports, sends hardware-encoded H.264 video, and receives the
+USB Sidecar transports, sends H.264 video, and receives the
 iPad keyboard, trackpad/Pencil and touch input — with the iPad running only the
 Sidecar receiver that is already part of iPadOS.
 
@@ -39,7 +57,7 @@ It is not affiliated with Apple Inc. Read [DISCLAIMER.md](DISCLAIMER.md) and
 
 | Path | Implementation |
 |---|---|
-| **Display** | IddCx virtual display → H.264 (x264) → SRTP → RTP over USB NCM4 → iPad Sidecar receiver |
+| **Display** | Desktop or IddCx virtual display → H.264 (Windows hardware, NVENC or x264) → SRTP → RTP over USB NCM4 → iPad Sidecar receiver |
 | **Input** | iPad keyboard, trackpad, touch and Pencil → HIDRelay over TCP → Windows |
 | **Control** | Companion / RDLink Pair-Verify → SidecarRelay → display admission → AVC negotiation |
 
@@ -85,7 +103,7 @@ The findings, evidence gates and open questions are in
 
 ---
 
-## Quick start
+## Quick start for x64
 
 The complete path — offline kit, Windows source build, macOS identity clone,
 live session and cleanup — is [**docs/reproduce.md**](docs/reproduce.md). For a
@@ -96,7 +114,7 @@ you are an agent or guiding someone else, follow
 ### 0 · Get the source
 
 ```powershell
-git clone https://github.com/opensidecar/OpenSidecar.git
+git clone https://github.com/nut1414/OpenSidecar.git
 cd OpenSidecar
 ```
 
@@ -134,7 +152,7 @@ Both offline checks must exit `0` before touching hardware.
 ### 3 · Capture the Mac identity (one time, on your own Mac)
 
 ```sh
-git clone https://github.com/opensidecar/OpenSidecar.git
+git clone https://github.com/nut1414/OpenSidecar.git
 cd OpenSidecar
 ./tools/macos-lab/capture-mac-identity.sh
 ```
@@ -226,8 +244,8 @@ Helper documentation:
   `.\scripts\install.ps1 -PackagePath .\build\package\Release`.
 - **Control panel:** `.\scripts\build-sidecar-ui.ps1`.
 - **OpenSSL runtime** (only for Pair-Setup/SRP enrollment, not the imported clone
-  path): provide OpenSSL 3 x64 via `-OpenSslCryptoDll <path>`, or place
-  `libcrypto-3-x64.dll` in `external\openssl\`.
+  path): provide an OpenSSL 3 build for your platform via `-OpenSslCryptoDll <path>`, or place
+  `libcrypto-3-arm64.dll` or `libcrypto-3-x64.dll` in `external\openssl\`.
 
 ---
 

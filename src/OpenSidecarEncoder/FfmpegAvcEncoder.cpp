@@ -68,6 +68,7 @@ namespace OpenSidecar
         m_SrcWidth = SrcWidth;
         m_SrcHeight = SrcHeight;
         m_Synthetic = SyntheticSource;
+        m_StartupLog.clear();
         const bool selected = ResolveSelectedMonitorRect(m_CaptureX, m_CaptureY,
             m_CaptureWidth, m_CaptureHeight);
         wchar_t gpu[4]{};
@@ -117,7 +118,7 @@ namespace OpenSidecar
         // than one frame while reducing pipe handoffs during each write.
         if (!CreatePipe(&childStdinRead, &m_Stdin, &security, 1024 * 1024) ||
             !CreatePipe(&m_Stdout, &childStdoutWrite, &security, 256 * 1024) ||
-            !CreatePipe(&m_Stderr, &childStderrWrite, &security, 0))
+            !CreatePipe(&m_Stderr, &childStderrWrite, &security, 64 * 1024))
         {
             CloseHandles();
             return HRESULT_FROM_WIN32(GetLastError());
@@ -143,7 +144,11 @@ namespace OpenSidecar
 
         // Keep the first raw frame read during probing so output stays aligned
         // with the capture timestamps queued by the sender.
-        std::wstring args = L"-hide_banner -loglevel error -nostdin ";
+        // At info level, FFmpeg reports the MFT it successfully activated.
+        // Collect this only during a synthetic check. Disable progress chatter.
+        std::wstring args = SyntheticSource && Encoder == Codec::MediaFoundation
+            ? L"-hide_banner -loglevel info -nostats -nostdin "
+            : L"-hide_banner -loglevel error -nostdin ";
         if (m_GpuCapture)
         {
             // D3D11 textures go directly to NVENC; only compressed bytes
@@ -336,6 +341,26 @@ namespace OpenSidecar
             ANTIALIASED_QUALITY, DEFAULT_PITCH, L"Consolas");
         m_FpsWindowStart = std::chrono::steady_clock::now();
         return S_OK;
+    }
+
+    const std::string& FfmpegAvcEncoder::ReadStartupLog()
+    {
+        // Retain only the beginning, where FFmpeg names the selected MFT.
+        constexpr size_t limit = 16 * 1024;
+        DWORD available = 0;
+        if (m_Stderr && PeekNamedPipe(m_Stderr, nullptr, 0, nullptr, &available, nullptr))
+        {
+            char bytes[4096];
+            while (available)
+            {
+                DWORD read = 0;
+                if (!ReadFile(m_Stderr, bytes, (std::min)(available, static_cast<DWORD>(sizeof(bytes))),
+                        &read, nullptr) || !read) break;
+                m_StartupLog.append(bytes, (std::min)(limit - m_StartupLog.size(), static_cast<size_t>(read)));
+                available -= read;
+            }
+        }
+        return m_StartupLog;
     }
 
     void FfmpegAvcEncoder::End()

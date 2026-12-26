@@ -13,6 +13,12 @@ input.
   short-circuit that cleanup.
 - Do not run a second probe while a session is active.
 
+For a new test signer, take the USB test certificate SHA256 from the original
+build log. The first bind requires `-ReviewedCertificateSha256` with that
+verified value. Windows must validate both signatures before the device
+binding changes. Keep the full matching package until restore. See the
+[Surface instructions](surface-pro-12.md) for the ARM64 paths and checks.
+
 ## 1. Prepare Windows
 
 ```powershell

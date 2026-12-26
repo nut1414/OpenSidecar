@@ -90,3 +90,44 @@ function Assert-OpenSidecarDriverPlatform {
         throw "Missing Windows 11 $Platform model section in $inf"
     }
 }
+
+function Test-OpenSidecarAuthenticodeFile {
+    param(
+        [Parameter(Mandatory)][string]$Path,
+        [Parameter(Mandatory)][string]$ExpectedSigner
+    )
+    $signature = Get-AuthenticodeSignature -LiteralPath $Path
+    if (!$signature.SignerCertificate -or
+        $signature.SignerCertificate.Thumbprint -ne $ExpectedSigner) { return $false }
+    if ($signature.Status -eq 'Valid') { return $true }
+    if ($signature.Status -ne 'UnknownError' -or
+        $signature.SignerCertificate.Subject -ne $signature.SignerCertificate.Issuer) { return $false }
+
+    # WDK test certificates are self-signed. Accept only the isolated
+    # UntrustedRoot chain result for package integrity; never add the test root
+    # to a trust store or treat the package as loadable under the current policy.
+    $chain = [Security.Cryptography.X509Certificates.X509Chain]::new()
+    try {
+        $chain.ChainPolicy.RevocationMode =
+            [Security.Cryptography.X509Certificates.X509RevocationMode]::NoCheck
+        $trusted = $chain.Build($signature.SignerCertificate)
+        $statuses = @($chain.ChainStatus | ForEach-Object { $_.Status })
+        return !$trusted -and $statuses.Count -eq 1 -and
+            $statuses[0] -eq [Security.Cryptography.X509Certificates.X509ChainStatusFlags]::UntrustedRoot
+    } finally {
+        $chain.Dispose()
+    }
+}
+
+function Assert-OpenSidecarDisplayPackage {
+    param(
+        [Parameter(Mandatory)][string]$PackagePath,
+        [ValidateSet('x64','ARM64')][string]$Platform = (Get-OpenSidecarPlatform)
+    )
+    Assert-OpenSidecarDriverPlatform -PackagePath $PackagePath -Platform $Platform
+    $cert = [Security.Cryptography.X509Certificates.X509Certificate2]::new((Join-Path $PackagePath 'OpenSidecarDriver.cer'))
+    $catalog = Join-Path $PackagePath 'OpenSidecarDriver.cat'
+    if ($cert.HasPrivateKey -or !(Test-OpenSidecarAuthenticodeFile -Path $catalog -ExpectedSigner $cert.Thumbprint)) {
+        throw 'Invalid display catalog signature or unexpected signer.'
+    }
+}

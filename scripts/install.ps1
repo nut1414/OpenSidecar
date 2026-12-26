@@ -37,7 +37,7 @@ foreach ($file in $inf, $cat, $cer, $ctlSource, (Join-Path $PackagePath 'OpenSid
 
 Write-Output "== OpenSidecar install from $PackagePath"
 
-Assert-OpenSidecarDriverPlatform -PackagePath $PackagePath
+Assert-OpenSidecarDisplayPackage -PackagePath $PackagePath
 $infContents = Get-Content -LiteralPath $inf -Raw
 if ($infContents -match '\$UMDFVERSION\$|\$UMDFCOINSTALLERVERSION\$') {
     throw 'The display INF contains unresolved UMDF version placeholders. Rebuild the package before installation.'
@@ -45,10 +45,6 @@ if ($infContents -match '\$UMDFVERSION\$|\$UMDFCOINSTALLERVERSION\$') {
 
 # 1. Package signature
 $certificate = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 $cer
-$signature = Get-AuthenticodeSignature $cat
-if (!$signature.SignerCertificate -or $signature.SignerCertificate.Thumbprint -ne $certificate.Thumbprint) {
-    throw "Catalog $cat is not signed by $cer (signer: $($signature.SignerCertificate.Subject))."
-}
 Write-Output "Catalog signed by $($certificate.Subject), thumbprint $($certificate.Thumbprint)"
 
 if (!$VerifyOnly) {

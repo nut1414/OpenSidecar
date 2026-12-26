@@ -15,12 +15,16 @@ prompt to run the PowerShell launcher as administrator. Cancel to leave it stopp
 ```
 
 The script resolves Visual Studio/MSBuild and the Windows SDK the same way
-`scripts/build-native-probe.ps1` does, then builds `ui\OpenSidecarUi.vcxproj` (Release x64,
+`scripts/build-native-probe.ps1` does, then builds `ui\OpenSidecarUi.vcxproj` (Release ARM64 or x64,
 `/W4 /WX`, C++17) to:
 
 ```text
+build\ARM64\Release\OpenSidecarUi.exe
 build\x64\Release\OpenSidecarUi.exe
 ```
+
+Use the directory that matches your Windows installation. The examples below
+use x64. See the [Surface guide](../docs/surface-pro-12.md) for ARM64.
 
 `Debug` is also supported:
 

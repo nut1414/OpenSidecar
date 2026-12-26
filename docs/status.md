@@ -4,6 +4,14 @@ This page separates what has been demonstrated on real hardware from what is
 only built, tested offline, or still experimental. Do not promote a lower gate
 to a higher one in a bug report or a release note.
 
+## Windows ARM64 in this fork
+
+The [Surface guide](surface-pro-12.md) describes the native builds, media
+checks and test drivers. GitHub's ARM64 runner can exercise the software path,
+the hardware rejection path and the Sidecar packetizer. Physical Qualcomm
+encoding, driver binding and playback on an iPad need separate checks.
+All live measurements below describe the upstream x64 setup.
+
 ## Reference environment
 
 - Windows 11 x64, PowerShell 7.

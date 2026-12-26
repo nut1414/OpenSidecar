@@ -57,7 +57,7 @@ $required = 'OpenSidecarDriver.inf', 'OpenSidecarDriver.dll', 'OpenSidecarDriver
 foreach ($file in $required) {
     if (!(Test-Path (Join-Path $package $file))) { throw "Package is missing $file" }
 }
-Assert-OpenSidecarDriverPlatform -PackagePath $package -Platform $Platform
+Assert-OpenSidecarDisplayPackage -PackagePath $package -Platform $Platform
 $catSignature = Get-AuthenticodeSignature (Join-Path $package 'OpenSidecarDriver.cat')
 Write-Output "Catalog signer: $($catSignature.SignerCertificate.Subject) thumbprint $($catSignature.SignerCertificate.Thumbprint)"
 Get-ChildItem $package | ForEach-Object {

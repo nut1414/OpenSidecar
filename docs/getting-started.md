@@ -1,5 +1,9 @@
 # Getting started: a working Sidecar in one sitting
 
+> **Using a Snapdragon PC?** Follow the [Windows ARM64 guide](surface-pro-12.md)
+> for the Surface kit, encoder test, driver prerequisites and ARM64 paths.
+> The build examples on this page target x64.
+
 This is the complete path from a clean clone to a desk with the Windows desktop
 on the iPad. It is written for a first run on hardware you own. Every layer has
 its own gate; the figures and counters are in [research.md](research.md), and
@@ -146,7 +150,8 @@ From an Administrator PowerShell in the repository root:
 
 ```powershell
 .\scripts\build-usb-diagnostic.ps1     # normal PowerShell is fine
-.\scripts\usb-diagnostic-bind.ps1      # requires Administrator
+$digest = Read-Host 'Reviewed USB test certificate SHA256 from the original build log'
+.\scripts\usb-diagnostic-bind.ps1 -ReviewedCertificateSha256 $digest
 ```
 
 The build writes `build\usb-diagnostic-package\` (SYS, INF, CAT, public CER,

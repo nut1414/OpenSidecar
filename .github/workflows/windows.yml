@@ -44,6 +44,7 @@ jobs:
           if (!(& $ffmpeg -hide_banner -encoders | Select-String 'h264_mf')) { throw 'Missing h264_mf' }
           $auto = ./scripts/test-video-encoder.ps1 -Mode Auto
           $auto | Format-List
+          if ($auto.qualcomm_encoded -and $auto.encoder -ne 'h264_mf') { throw 'Misreported the selected hardware encoder' }
           if ($auto.hardware_error -and $auto.hardware_mfts -eq 0) {
             $rejected = $false
             try { ./scripts/test-video-encoder.ps1 -Mode Hardware }
@@ -162,12 +163,18 @@ jobs:
           pattern: OpenSidecar-ARM64*
           merge-multiple: true
           path: kit
+      - name: Get FFmpeg outside the kit
+        run: ./scripts/get-arm64-ffmpeg.ps1
       - name: Verify assembled kit
+        shell: powershell
         working-directory: kit
         run: |
-          . ./scripts/usb-package-validation.ps1
-          Test-UsbDiagnosticPackage -RepoRoot $PWD.Path
-          Assert-OpenSidecarDriverPlatform -PackagePath ./build/ARM64/package/Release
+          $report = ./scripts/check-surface-pro.ps1 -FfmpegPath ../build/ARM64/ffmpeg/ffmpeg.exe
+          $report | Format-List
+          if (!$report.UsbPackageVerified -or !$report.DisplayPackageArm64) { throw 'Driver package verification failed' }
+      - name: Check programs in the assembled kit
+        working-directory: kit
+        run: |
           ./scripts/test-windows-build.ps1
           if (Get-ChildItem -Recurse -File -Include *.pfx,*.p12,*.dpapi,*.key) { throw 'Private files in kit' }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

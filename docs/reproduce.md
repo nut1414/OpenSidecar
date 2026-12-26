@@ -1,5 +1,9 @@
 # Reproduce OpenSidecar: Windows build, macOS identity clone, live session
 
+> **Using a Snapdragon PC?** Follow the [Windows ARM64 guide](surface-pro-12.md)
+> for the Surface kit, encoder test, driver prerequisites and ARM64 paths.
+> The build examples on this page target x64.
+
 [Overview](../README.md) · [Illustrated report](OpenSidecar-Research.pdf) · [Architecture](architecture.md) · [Status](status.md)
 
 This is the complete reproduction path published with the project. It has three

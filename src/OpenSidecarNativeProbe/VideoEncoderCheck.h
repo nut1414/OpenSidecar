@@ -9,6 +9,7 @@
 #include <mftransform.h>
 #include <cstdio>
 #include <cwchar>
+#include <string_view>
 
 namespace OpenSidecar
 {
@@ -29,12 +30,36 @@ namespace OpenSidecar
         UINT Width, Height, Fps, Bitrate, Gop;
     };
 
+    // This is FFmpeg's selected transform, not the names of enumerated
+    // candidates. Keep raw child output out of the machine-readable result.
+    inline bool SelectedQualcommMft(std::string_view log)
+    {
+        constexpr std::string_view marker = "MFT name: '";
+        const auto start = log.find(marker);
+        if (start == std::string_view::npos) return false;
+        const auto name = log.substr(start + marker.size());
+        return name.starts_with("QCOM ") || name.starts_with("Qualcomm ") ||
+            name.starts_with("QUALCOMM ");
+    }
+
+    inline const char* EncoderStartupError(std::string_view log, bool running)
+    {
+        if (log.find("could not find any MFT") != std::string_view::npos) return "no_mft";
+        if (log.find("could not create MFT") != std::string_view::npos) return "activation_failed";
+        if (log.find("format negotiation failed") != std::string_view::npos ||
+            log.find("could not set input type") != std::string_view::npos ||
+            log.find("could not set output type") != std::string_view::npos) return "unsupported_format";
+        if (log.find("Unknown encoder") != std::string_view::npos) return "missing_encoder";
+        return running ? "timeout" : "encoder_exited";
+    }
+
     // A registered MFT can still fail on a specific frame size or profile.
     // Exercise the same FFmpeg options, reader and Sidecar packetizer as a
     // session, without reading any desktop pixels or opening a USB device.
     inline const char* CheckVideoEncoder(const wchar_t* path, VideoCodec codec,
-        const VideoEncoderSettings& settings)
+        const VideoEncoderSettings& settings, bool& qualcommEncoded)
     {
+        qualcommEncoded = false;
         FfmpegAvcEncoder encoder;
         if (FAILED(encoder.Begin(settings.Width, settings.Height, settings.Width,
                 settings.Height, settings.Fps, settings.Bitrate, settings.Gop,
@@ -56,6 +81,7 @@ namespace OpenSidecar
         {
             std::vector<FfmpegAvcEncoder::AccessUnit> units;
             encoder.Drain(units, std::chrono::milliseconds(100));
+            const auto& log = encoder.ReadStartupLog();
             for (const auto& unit : units)
             {
                 const auto& data = unit.Data;
@@ -77,10 +103,14 @@ namespace OpenSidecar
                         (frames + 1) * config.RtpClockRateHz / settings.Fps, packets)) ||
                     packets.empty() || packetizer.ConfigGroupsEmitted() == 0)
                     return "invalid_sidecar_frame";
-                if (++frames == 3) return nullptr;
+                if (++frames == 3)
+                {
+                    qualcommEncoded = codec == VideoCodec::MediaFoundation && SelectedQualcommMft(log);
+                    return nullptr;
+                }
             }
         }
-        return encoder.Running() ? "timeout" : "encoder_exited";
+        return EncoderStartupError(encoder.ReadStartupLog(), encoder.Running());
     }
 
     // Match FFmpeg's hardware enumeration (no input subtype filter).
@@ -133,19 +163,22 @@ namespace OpenSidecar
         if (!automatic && !software && _wcsicmp(mode, L"hardware") != 0) return false;
         const auto inventory = FindHardwareH264();
         codec = software ? VideoCodec::X264 : VideoCodec::MediaFoundation;
-        const char* error = CheckVideoEncoder(path, codec, settings);
+        bool qualcommEncoded = false;
+        const char* error = CheckVideoEncoder(path, codec, settings, qualcommEncoded);
         const char* fallback = nullptr;
         if (automatic && error)
         {
             fallback = error;
             codec = VideoCodec::X264;
-            error = CheckVideoEncoder(path, codec, settings);
+            error = CheckVideoEncoder(path, codec, settings, qualcommEncoded);
         }
         std::printf("{\"video_encoder_check\":%s,\"encoder\":\"%s\","
             "\"width\":%u,\"height\":%u,\"fps\":%u,\"hardware_error\":\"%s\","
-            "\"hardware_mfts\":%d,\"qualcomm_registered\":%s,\"error\":\"%s\"}\n", error ? "false" : "true", VideoCodecName(codec),
+            "\"hardware_mfts\":%d,\"qualcomm_registered\":%s,\"qualcomm_encoded\":%s,"
+            "\"error\":\"%s\"}\n", error ? "false" : "true", VideoCodecName(codec),
             settings.Width, settings.Height, settings.Fps, fallback ? fallback : "",
-            inventory.Registered, inventory.Qualcomm ? "true" : "false", error ? error : "");
+            inventory.Registered, inventory.Qualcomm ? "true" : "false",
+            qualcommEncoded ? "true" : "false", error ? error : "");
         return !error;
     }
 

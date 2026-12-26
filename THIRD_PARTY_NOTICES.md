@@ -18,8 +18,8 @@ constant-time helpers.
 
 ## Optional runtime: OpenSSL 3
 
-The optional Companion Pair-Setup / SRP path loads `libcrypto-3-x64.dll` at
-runtime. The DLL is **not** committed. Obtain an OpenSSL 3 x64 build from a
+The optional Companion Pair-Setup / SRP path loads `libcrypto-3-arm64.dll` or `libcrypto-3-x64.dll` at
+runtime. The DLL is **not** committed. Obtain an matching OpenSSL 3 build from a
 source you trust (for example the OpenSSL project or a distribution package),
 or pass `-OpenSslCryptoDll` to `scripts/build-native-probe.ps1`.
 
@@ -28,6 +28,16 @@ or pass `-OpenSslCryptoDll` to `scripts/build-native-probe.ps1`.
 
 The project does not redistribute the DLL. If you redistribute a build that
 bundles it, include the OpenSSL license and notices.
+
+## FFmpeg for Windows ARM64
+
+The ARM64 launcher runs FFmpeg as a separate application. The optional
+`scripts/get-arm64-ffmpeg.ps1` downloads the winarm64 GPL build of
+[FFmpeg from FFmpeg-Builds](https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/tag/autobuild-2026-11-30-12-45)
+and extracts its accompanying `LICENSE.txt` beside `ffmpeg.exe`.
+The repository and the GitHub Actions kit do not bundle FFmpeg.
+See [FFmpeg source](https://github.com/FFmpeg/FFmpeg/commit/945159fc5b)
+and [build recipes](https://github.com/FFmpeg-Builds/FFmpeg-Builds).
 
 ## Reference implementations
 

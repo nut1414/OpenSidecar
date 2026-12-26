@@ -2,12 +2,12 @@
 
 ## Toolchain
 
-- Windows 11 x64.
+- Windows 11 ARM64 or x64.
 - PowerShell 7 (`pwsh`).
 - Visual Studio 2026 with the **Desktop development with C++** workload.
 - Windows SDK 10.0.28000.
 - Windows Driver Kit (WDK) 10.1.28000.
-- Spectre-mitigated x64 runtime libraries (required by the driver projects).
+- Spectre-mitigated runtime libraries for the target architecture (required by the driver projects).
 - Python 3.10+ for the helper tools.
 
 `cl` and `msbuild` do not need to be on `PATH`. Every build script calls
@@ -18,6 +18,54 @@ If the installed MSVC PDB manager is incomplete, the resolver sets
 `ForceImportAfterCppTargets=disable-debug-database.targets`; the build still
 succeeds but omits PDBs. This is a local toolchain workaround, not a source
 change.
+
+## Windows on Arm
+
+The [Surface guide](surface-pro-12.md) covers the prebuilt kit and encoder
+selection. For a native source build use ARM64 PowerShell 7, ARM64 CPython
+3.13, Visual Studio 2026 with MSVC v145 ARM64 tools, the ARM64 Spectre
+libraries, a Windows SDK and the Visual Studio WDK component. The application
+builds can run without a WDK. The scripts query the native Windows architecture
+even when launched from an emulated shell. Use `-Platform ARM64` to select
+the target explicitly on build scripts. Run the programs and tests on ARM64.
+
+```powershell
+git clone https://github.com/nut1414/OpenSidecar.git
+cd OpenSidecar
+.\scripts\bootstrap.ps1
+.\scripts\build-session-host.ps1
+.\scripts\build-sidecar-ui.ps1
+.\scripts\test-windows-build.ps1
+.\scripts\get-arm64-ffmpeg.ps1
+.\scripts\test-video-encoder.ps1 -Mode Auto
+```
+
+The lab drivers need a [matching SDK and WDK](https://learn.microsoft.com/en-us/windows-hardware/drivers/download-the-wdk).
+The following commands reproduce the CI build. The first downloads and verifies
+the ARM64 SDK and WDK NuGet packages at version `10.0.28000.3231`. It sets
+`OpenSidecarArm64Kits` in the current shell for driver builds. Skip it if
+matching kits are already installed. The synthetic tests require no iPad.
+
+```powershell
+.\scripts\get-arm64-wdk.ps1
+.\scripts\build-usb-diagnostic.ps1 -Synthetic
+.\scripts\test-usb-preparation.ps1
+.\scripts\build.ps1 -Platform ARM64
+.\scripts\check-surface-pro.ps1
+```
+
+| ARM64 output under `build\ARM64\` | Contents |
+|---|---|
+| `Release\` | Native probe, UI and session host |
+| `usb-trigger\Release\` | Probe used by the elevated runner |
+| `ffmpeg\` | Portable encoder and license |
+| `usb-diagnostic-package\` | USB test driver, control tool, certificate and source manifest |
+| `package\Release\` | Virtual display test driver and tools |
+
+Keep the `USB test certificate SHA256` printed during the USB build for a
+reviewed lab installation. Neither build script binds or installs drivers.
+Use Visual Studio 2026 for both platforms. We observed an internal compiler
+error building the probe with the Visual Studio 2022 v143 toolset.
 
 ## One-step bootstrap
 
@@ -57,7 +105,7 @@ From the repository root:
 .\scripts\build-iddcx-avc-consumer.ps1
 ```
 
-Typical outputs:
+Typical x64 outputs
 
 | Script | Output |
 |---|---|
@@ -72,6 +120,10 @@ The native probe build first builds the pinned libsodium source in
 
 ## OpenSSL runtime (optional)
 
+On ARM64 the optional native enrollment path expects OpenSSL 3
+`libcrypto-3-arm64.dll`. The script checks its machine type and version.
+The following paths are for x64.
+
 Companion Pair-Setup / SRP uses `libcrypto-3-x64.dll` at runtime. It is not
 committed. Either:
 
@@ -84,7 +136,7 @@ before USB requests if an operation needs the runtime and it is absent.
 
 ## Offline verification
 
-Run these after a protocol/advertisement/media change:
+Use `.\scripts\test-windows-build.ps1` on either architecture. For manual checks on x64, run the following commands.
 
 ```powershell
 .\build\x64\Release\OpenSidecarNativeProbe.exe --rdlink-verify-wifi-selftest

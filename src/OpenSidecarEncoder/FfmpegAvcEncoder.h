@@ -60,7 +60,8 @@ namespace OpenSidecar
             std::chrono::milliseconds wait = std::chrono::milliseconds::zero());
         // True when the encoder process is still running.
         bool Running() const { return m_Process != nullptr && m_Running; }
-        const std::string& OutputTail() const { return m_OutputTail; }
+        // Poll the child without blocking during the synthetic startup check.
+        const std::string& ReadStartupLog();
         // Capture region diagnostics (primary screen or the selected virtual
         // display), reported by the probe.
         int CaptureX() const noexcept { return m_CaptureX; }
@@ -92,7 +93,7 @@ namespace OpenSidecar
         std::deque<bool> m_UnchangedInputs;
         std::vector<uint8_t> m_LastIntraPicture;
         uint32_t m_AccessUnitSequence = 0;
-        std::string m_OutputTail;
+        std::string m_StartupLog;
 
         HDC m_ScreenDc = nullptr;
         HDC m_MemoryDc = nullptr;
