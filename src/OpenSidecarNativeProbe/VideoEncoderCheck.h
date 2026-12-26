@@ -146,7 +146,9 @@ namespace OpenSidecar
                     if (type >= 1 && type <= 5) ++slices;
                     if (type == 5) idr = true;
                 }
-                if (!slices || slices > 8) return "incompatible_slices";
+                if (!slices) return "empty_picture";
+                if (slices > sample.MaxSlices) sample.MaxSlices = slices;
+                if (slices > 8) return "incompatible_slices";
                 if ((!sample.Frames || settings.Gop == 1) && !idr) return "missing_idr";
                 if (FAILED(packetizer.PacketizeAccessUnit(data.data(), data.size(),
                         (sample.Frames + 1) * config.RtpClockRateHz / settings.Fps, packets)) ||
@@ -161,7 +163,6 @@ namespace OpenSidecar
                 }
                 lastFrame = unit.ReadyAt;
                 if (idr) ++sample.Keyframes;
-                if (slices > sample.MaxSlices) sample.MaxSlices = slices;
                 if (++sample.Frames == target)
                 {
                     // With -re the input is paced. Measure arrival cadence after

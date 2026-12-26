@@ -17,7 +17,8 @@ Download `OpenSidecar-Surface-Pro-12-ARM64` from a successful
 and extract the entire archive to a short path like `C:\OpenSidecar`. The
 [build guide](build.md#windows-on-arm) covers building from source.
 
-From the extracted folder, run in PowerShell 7 as your normal user.
+From the extracted folder, run these commands as your normal user in Windows
+PowerShell 5.1 (included with Windows 11) or PowerShell 7.
 
 ```powershell
 .\scripts\get-arm64-ffmpeg.ps1
@@ -111,8 +112,10 @@ reported that NV12 allowed the Qualcomm encoder to start where YUV420P failed.
 Run the check above to verify the driver on your X Plus.
 
 OpenSidecar requests H.264 High profile, no B frames, constant bitrate and
-low delay. It [inserts access unit delimiters and removes filler](https://ffmpeg.org/ffmpeg-bitstream-filters.html#h264_005fmetadata)
-before packetization. Both paths limit RTP packets to 930 bytes. The test
+low delay. It [removes existing delimiters and filler](https://ffmpeg.org/ffmpeg-bitstream-filters.html#filter_005funits)
+before [adding one delimiter per picture](https://ffmpeg.org/ffmpeg-bitstream-filters.html#h264_005fmetadata).
+This prevents two adjacent delimiters from looking like an empty frame.
+Both paths limit RTP packets to 930 bytes. The test
 requires a keyframe, configuration data and one to eight slices per picture.
 A passing run covers local encoding
 and packetization. A physical iPad is needed to verify playback and input.

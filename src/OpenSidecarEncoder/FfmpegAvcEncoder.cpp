@@ -189,11 +189,13 @@ namespace OpenSidecar
         if (Encoder == Codec::MediaFoundation)
         {
             // Request an asynchronous hardware MFT. h264_mf without
-            // hw_encoding selects the synchronous software encoder. Media
-            // Foundation needs NV12 and lacks the NVENC/x264 AUD option.
+            // hw_encoding selects the synchronous software encoder. Drivers
+            // may already supply an AUD. Remove existing delimiters (9) and
+            // filler (12) before inserting exactly one AUD per picture, or
+            // ReaderLoop sees an empty picture between adjacent delimiters.
             args += L"-c:v h264_mf -hw_encoding 1 -pix_fmt nv12 -profile:v 100 "
                 L"-rate_control cbr -bf 0 -flags +low_delay "
-                L"-bsf:v h264_metadata=aud=insert,filter_units=remove_types=12 ";
+                L"-bsf:v filter_units=remove_types=9|12,h264_metadata=aud=insert ";
         }
         else if (Encoder == Codec::Nvenc)
         {

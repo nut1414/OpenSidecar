@@ -7,7 +7,7 @@ if not exist "%bin%\Release\OpenSidecarNativeProbe.exe" (
     goto done
 )
 if not exist "%bin%\ffmpeg\ffmpeg.exe" (
-    echo Open PowerShell 7 in the kit folder and run .\scripts\get-arm64-ffmpeg.ps1 first.
+    echo Open Windows PowerShell in the kit folder and run .\scripts\get-arm64-ffmpeg.ps1 first.
     goto done
 )
 echo Testing 150 synthetic frames at 1440 x 1080. No desktop capture or USB access.

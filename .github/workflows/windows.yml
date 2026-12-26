@@ -62,15 +62,22 @@ jobs:
         if: "!cancelled() && matrix.platform == 'ARM64'"
         shell: cmd
         run: call Check-Snapdragon.cmd /batch
-      - name: Exercise the Media Foundation options on a software MFT
+      - name: Check Media Foundation framing with and without existing delimiters
         if: "!cancelled() && matrix.platform == 'ARM64'"
         run: |
           $ffmpeg = './build/ARM64/ffmpeg/ffmpeg.exe'
           $stream = Join-Path $env:RUNNER_TEMP 'mf.h264'
-          & $ffmpeg -hide_banner -loglevel error -f lavfi -i 'testsrc2=s=1440x1080:r=30,format=bgra' -frames:v 6 -b:v 12000000 -g 15 -c:v h264_mf -hw_encoding 0 -pix_fmt nv12 -profile:v 100 -rate_control cbr -bf 0 -flags +low_delay -bsf:v 'h264_metadata=aud=insert,filter_units=remove_types=12' -flush_packets 1 -f h264 -y $stream
-          if ($LASTEXITCODE) { throw 'Media Foundation encoding failed' }
-          & $ffmpeg -hide_banner -loglevel error -xerror -i $stream -frames:v 6 -f null -
-          if ($LASTEXITCODE) { throw 'Media Foundation stream did not decode' }
+          # The runner has a software MFT. Supply both driver layouts before the
+          # same bitstream filters used by the hardware encoder.
+          foreach ($driver in 'h264_metadata=aud=remove', 'h264_metadata=aud=insert') {
+            $filters = "$driver,filter_units=remove_types=9|12,h264_metadata=aud=insert"
+            & $ffmpeg -hide_banner -loglevel error -f lavfi -i 'testsrc2=s=1440x1080:r=30,format=bgra' -frames:v 6 -b:v 12000000 -g 15 -c:v h264_mf -hw_encoding 0 -pix_fmt nv12 -profile:v 100 -rate_control cbr -bf 0 -flags +low_delay -bsf:v $filters -flush_packets 1 -f h264 -y $stream
+            if ($LASTEXITCODE) { throw 'Media Foundation encoding failed' }
+            $bytes = [Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes($stream))
+            if ([regex]::Matches($bytes, '\x00\x00\x01\x09').Count -ne 6) { throw "Expected six delimiters for $driver" }
+            $progress = & $ffmpeg -hide_banner -loglevel error -xerror -i $stream -progress pipe:1 -f null -
+            if ($LASTEXITCODE -or $progress -notcontains 'frame=6') { throw "Expected six decoded frames for $driver" }
+          }
       - name: Build the session host and control panel
         if: "!cancelled()"
         run: |
@@ -186,7 +193,8 @@ jobs:
           pattern: OpenSidecar-ARM64*
           merge-multiple: true
           path: kit
-      - name: Get FFmpeg outside the kit
+      - name: Get FFmpeg outside the kit with Windows PowerShell 5.1
+        shell: powershell
         run: ./scripts/get-arm64-ffmpeg.ps1
       - name: Verify assembled kit
         shell: powershell

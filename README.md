@@ -21,7 +21,7 @@
 This fork adds native Windows ARM64 programs and test drivers. Start with the
 [Surface Pro 12 inch guide](docs/surface-pro-12.md) and the complete
 [ARM64 kit from a successful main build](https://github.com/nut1414/OpenSidecar/actions/workflows/windows.yml?query=branch%3Amain).
-In the extracted folder, run these commands in PowerShell 7.
+In the extracted folder, run these commands in Windows PowerShell 5.1 or PowerShell 7.
 
 ```powershell
 .\scripts\get-arm64-ffmpeg.ps1

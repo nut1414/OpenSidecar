@@ -2,6 +2,12 @@
 
 All notable changes to the public snapshot. Dates are YYYY-MM-DD.
 
+## 2026-12-26
+
+- Added a native Windows ARM64 kit and a synthetic H.264 check for Surface Pro 12 inch.
+- Normalize Media Foundation frame delimiters and report empty pictures separately from excess slices.
+- Allow the portable FFmpeg setup to run in Windows PowerShell 5.1.
+
 ## 2026-12-13
 
 ### Added
