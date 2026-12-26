@@ -44,6 +44,7 @@ counts and readiness flags without printing serial numbers or identities.
 | `TestDriverBootReady = False` or blank | Stop before the live USB steps. Encoder tests work independently. |
 | `UsbPackageVerified = True` | The USB package matches the build inputs and signer. Windows boot policy and a compatible iPad are separate requirements. |
 | `ImportedMacIdentityPresent = True` | Both local pairing files exist. This check reads file attributes only. |
+| `NativePairingPresent = True` | Windows has a direct pairing record and a measured USB target. The iPad must still accept each new display session. |
 | `DisplayProfilePresent = True` | The configured media file exists. Validate it with the probe before connecting. |
 
 To **require hardware** for the test, run the first command below. A failure
@@ -134,8 +135,9 @@ where `TestDriverBootReady` is true.
    and runs the offline checks against the prebuilt executables.
 2. With the Apple driver still active, connect one unlocked, trusted iPad
    over a USB data cable. The diagnostic path currently requires
-   `VID_05AC&PID_12AB`. Follow [the iPad and Mac identity steps](getting-started.md#2-prepare-the-ipad)
-   using your own Mac and iPad. Keep transfer archives and private files local.
+   `VID_05AC&PID_12AB`. Measure the iPad as described under
+   [Test the iPad USB connection](#test-the-ipad-usb-connection). Keep the target
+   file and any existing pairing private.
 3. Prepare and validate the display profile as described below.
 
 For a separate extended display, the optional `.\scripts\install.ps1` installs
@@ -170,10 +172,10 @@ file format offline. The media offer still needs live testing on the iPad.
 The [generator](../tools/macos-lab/README.md#make_display_init_profilepy) can
 also read an existing relay log.
 
-**Connect** checks for both the Mac pairing and display profile before
-requesting elevation. **Mac pairing needed** means the pairing files are
-incomplete, even if Windows trusts the iPad over USB. The session runner
-also validates the display profile before it prepares USB.
+**Connect** checks for an iPad pairing and a display profile before
+requesting elevation. **iPad pairing needed** means neither a complete Mac
+import nor a confirmed Windows pairing was found. Trusting Windows over USB
+is a separate step. The runner checks the media file before preparing USB.
 
 ## Test the iPad USB connection
 
@@ -234,9 +236,53 @@ the recovery file exists. A value of `false` means the file was missing.
 Keep the original kit and review the failure before retrying. The
 `native-config5-*.log` file records individual interface checks if they ran.
 
-If Windows requests a restart, restart and use **Test**. Once the USB check
-passes and the Mac identity and display profile are ready,
-open the UI as your normal user, select the encoder, then click **Connect**.
+If Windows requests a restart, restart and use **Test**. Once USB passes,
+keep any existing working pairing. Otherwise, the following experimental
+check can ask the iPad whether it accepts a new Windows pairing.
+
+## Request a direct iPad pairing
+
+This is an attended test. The iPad decides whether to offer a pairing code.
+A successful Companion pairing still requires separate permission from
+iPadOS to start Sidecar. This path has no access to the Mac's private key.
+
+Keep the iPad unlocked and the tested USB mode active. From the kit root,
+use a normal Windows PowerShell window and the same reviewed certificate
+digest as the USB check. Run the preparation check first.
+
+```powershell
+.\scripts\pair-surface-ipad.ps1 -ReviewedCertificateSha256 $digest -PrepareOnly
+```
+
+Preparation validates the measured iPad, checks the ARM64 OpenSSL runtime
+and confirms that Windows can supply its own host information. It can copy
+the verified DLL from the offline kit's Python distribution into the Release
+directory. For a source build see [OpenSSL setup](build.md#openssl-runtime-optional).
+The check sends no pairing request. To request pairing once, run the command
+below and approve elevation with the same Windows account.
+
+```powershell
+.\scripts\pair-surface-ipad.ps1 -ReviewedCertificateSha256 $digest
+```
+
+If the iPad displays a **new pairing code**, enter it in the local Windows
+console only. Typing stays hidden. Never use the device unlock passcode.
+If Windows asks for a code and the iPad shows none, press Enter on a blank
+line. A refusal or delay stops the attempt. Respect any delay shown on the
+iPad. The launcher does not repeat requests or change the USB driver.
+
+`Activated = True` means the probe verified the new pairing, received the
+Companion session reply and released the USB interfaces. Windows protects
+the enrollment for the current account. Pending files cannot start video.
+The latest `artifacts/usb-debug/surface-pairing-*.json` reports the stage
+and outcome without the pairing code or device identifiers.
+
+## Connect and disconnect
+
+Once a pairing and display profile are ready, open the UI as your normal
+user, select the encoder, then click **Connect**. A failed direct display
+request stops after one attempt. The established Mac import takes precedence
+if both types of pairing are present.
 Windows may request elevation for the runner. The existing on demand task
 described in [the session guide](getting-started.md#6-run-the-session) is optional.
 

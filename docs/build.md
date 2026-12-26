@@ -121,7 +121,13 @@ The native probe build first builds the pinned libsodium source in
 ## OpenSSL runtime (optional)
 
 On ARM64 the optional native enrollment path expects OpenSSL 3
-`libcrypto-3-arm64.dll`. The script checks its machine type and version.
+`libcrypto-3-arm64.dll` beside `build\ARM64\Release\OpenSidecarNativeProbe.exe`.
+Supply the library with `-OpenSslCryptoDll` when building the native probe.
+The build checks its machine type and version. Confirm that all required
+functions load with `.\build\ARM64\Release\OpenSidecarNativeProbe.exe --check-pairing-runtime`.
+This check does not access the iPad. The
+[Surface pairing launcher](surface-pro-12.md#request-a-direct-ipad-pairing)
+also recognizes the pinned library from the offline kit's ARM64 Python.
 The following paths are for x64.
 
 Companion Pair-Setup / SRP uses `libcrypto-3-x64.dll` at runtime. It is not

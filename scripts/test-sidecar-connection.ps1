@@ -2,6 +2,7 @@
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 . (Join-Path $PSScriptRoot 'sidecar-connection.ps1')
+. (Join-Path $PSScriptRoot 'surface-pairing.ps1')
 $stop = Join-Path ([IO.Path]::GetTempPath()) ("sidecar-test-" + [guid]::NewGuid().ToString('N'))
 
 function Assert-Connection([bool]$Condition, [string]$Label) {
@@ -13,16 +14,41 @@ try {
     $profile = Join-Path $kit 'profiles/display-init-profile.json'
     $metadata = Join-Path $kit '.phase-a-private/windows-import/target.json'
     $identity = Join-Path $kit '.phase-a-private/pairing-export/identity-rapport-self-clone.dpapi'
-    foreach ($file in $profile, $metadata, $identity) {
+    $measured = Join-Path $kit 'artifacts/usb-debug/credential-target.json'
+    $approved = Join-Path $kit 'artifacts/native-credentials/paired-ipad.result.dpapi'
+    foreach ($file in $profile, $metadata, $identity, $measured, $approved) {
         [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($file)) | Out-Null
     }
-    Assert-Connection ((Get-SidecarSessionInputs $kit '').Error -eq 'Mac pairing and display profile needed') 'empty kit'
+    Assert-Connection ((Get-SidecarSessionInputs $kit '').Error -eq 'Pairing and display profile needed') 'empty kit'
     [IO.File]::WriteAllText($profile, '{}')
     [IO.File]::WriteAllText($metadata, '{}')
     $setup = Get-SidecarSessionInputs $kit ''
     Assert-Connection ($setup.DisplayProfilePresent -and !$setup.ImportedMacIdentityPresent -and
-        $setup.Error -eq 'Mac pairing needed') 'partial pairing blocks startup even with a profile'
+        $setup.Error -eq 'iPad pairing needed') 'partial pairing blocks startup even with a profile'
+    [IO.File]::WriteAllText($measured, '{}')
+    [IO.File]::WriteAllText("$approved.pending", 'pending')
+    Assert-Connection ((Get-SidecarSessionInputs $kit '').Error -eq 'iPad pairing needed') 'USB trust and pending enrollment cannot start video'
+    $newRecord = "$approved.new"
+    [IO.File]::WriteAllText($newRecord, 'fixture')
+    foreach ($code in @($null, 2, 20, 21, 22, 23, 24, 25, 26, 27, 28)) {
+        $blocked = $false
+        try { Confirm-SurfacePairing @{PairingExitCode=$code} $newRecord $approved }
+        catch { $blocked = $true }
+        Assert-Connection ($blocked -and !(Test-Path $approved)) "no activation after incomplete pairing ($code)"
+    }
+    Confirm-SurfacePairing @{PairingExitCode=0} $newRecord $approved
+    [IO.File]::WriteAllText($newRecord, 'different')
+    $blocked = $false
+    try { Confirm-SurfacePairing @{PairingExitCode=0} $newRecord $approved }
+    catch { $blocked = $true }
+    Assert-Connection ($blocked -and [IO.File]::ReadAllText($approved) -eq 'fixture') 'pairing cannot overwrite a previous enrollment'
+    $setup = Get-SidecarSessionInputs $kit ''
+    Assert-Connection (!$setup.Error -and $setup.UseEnrolledPairing -and !$setup.ImportedMacIdentityPresent -and
+        $setup.TargetPath -eq $measured -and $setup.CredentialPath -eq $approved) 'select completed direct pairing and measured target together'
     [IO.File]::WriteAllText($identity, 'fixture')
+    $setup = Get-SidecarSessionInputs $kit ''
+    Assert-Connection (!$setup.UseEnrolledPairing -and $setup.ImportedMacIdentityPresent -and
+        $setup.TargetPath -eq $metadata -and $setup.CredentialPath -eq $identity) 'existing complete Mac setup keeps its own target'
     Assert-Connection (!(Get-SidecarSessionInputs $kit $profile).Error) 'absolute profile override'
     Assert-Connection ((Get-SidecarSessionInputs $kit 'profiles/custom.json').Error -eq 'Display profile needed') 'missing override takes precedence'
     [IO.File]::Move($profile, (Join-Path $kit 'profiles/custom.json'))
@@ -63,6 +89,13 @@ try {
     $probe = [pscustomobject]@{HasExited=$false; Polls=0; Requests=0}
     $probe | Add-Member ScriptMethod WaitForExit { param($ms) ++$this.Polls; return ($this.Polls -ge 3) }
     $devices = @($parent)
+    $direct = @{Requests=0; Stopped=$false}
+    try {
+        Invoke-SidecarConnectionLoop -StopPath $stop -StopOnAdmissionFailure -Publish {} -Prepare {} -Connect {
+            if (++$direct.Requests -gt 1) { [IO.File]::WriteAllText($stop, 'stop') }
+        }
+    } catch { $direct.Stopped = $_.Exception.Message -like 'The direct iPad session*' }
+    Assert-Connection ($direct.Stopped -and $direct.Requests -eq 1) 'direct pairing never retries a failed display request'
     $arrivalDate = [datetime]::UtcNow
     Assert-Connection (Wait-SidecarReattachment $probe $stop $parent.InstanceId $arrivalDate.AddSeconds(-1)) 'same iPad returned before cleanup'
     Assert-Connection (!(Wait-SidecarReattachment $probe $stop 'different' $arrivalDate.AddSeconds(-1))) 'different iPad refused'

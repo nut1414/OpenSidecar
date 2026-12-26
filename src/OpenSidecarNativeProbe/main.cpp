@@ -2648,6 +2648,14 @@ int wmain(int argc, wchar_t** argv)
             return 2;
         }
     }
+    if (argc == 2 && wcscmp(argv[1], L"--check-pairing-runtime") == 0)
+    {
+        OpenSidecar::Companion::CompanionSrp3072Client provider;
+        const bool available = provider.ProviderAvailable();
+        std::wprintf(L"{\"pairing_runtime_ready\":%s,\"device_accessed\":false}\n",
+            available ? L"true" : L"false");
+        return available ? 0 : 2;
+    }
     if (argc == 2 && wcscmp(argv[1], L"--sidecar-display-init-profile-self-test") == 0)
     {
         if (!TestSidecarDisplayInitProfileLoader())
@@ -2773,6 +2781,9 @@ int wmain(int argc, wchar_t** argv)
             wcscmp(argv[1], L"--companion-resume-ncm2") == 0 ||
             wcscmp(argv[1], L"--companion-pair-type10-ncm4") == 0 ||
             wcscmp(argv[1], L"--companion-resume-type10-ncm4") == 0);
+    const bool detailedPairingResult = argc == 9 &&
+        wcscmp(argv[1], L"--companion-pair-ncm4") == 0 &&
+        wcscmp(argv[8], L"--detailed-result") == 0;
     const bool type10Pairing = argc >= 2 &&
         (wcscmp(argv[1], L"--companion-pair-type10-ncm4") == 0 ||
             wcscmp(argv[1], L"--companion-resume-type10-ncm4") == 0);
@@ -2826,8 +2837,10 @@ int wmain(int argc, wchar_t** argv)
     const bool rdLinkDiscoveryOnly =
         (argc >= 2 && wcscmp(argv[1], L"--rdlink-host-discover-ncm4") == 0) ||
         (argc >= 2 && wcscmp(argv[1], L"--rdlink-discover-ncm4") == 0);
+    const bool enrolledDisplay = argc >= 2 &&
+        wcscmp(argv[1], L"--rdlink-enrolled-relay-display-ncm4") == 0;
     const bool rdLinkRelayDisplay = argc >= 2 &&
-        (wcscmp(argv[1], L"--rdlink-relay-display-auto-ncm4") == 0 ||
+        (enrolledDisplay || wcscmp(argv[1], L"--rdlink-relay-display-auto-ncm4") == 0 ||
             wcscmp(argv[1], L"--rdlink-host-relay-display-ncm4") == 0);
     const bool rdLinkAutoSystemInfo = rdLinkRelayDisplay ||
         (argc >= 2 && wcscmp(argv[1], L"--rdlink-systeminfo-auto-ncm4") == 0);
@@ -2892,10 +2905,13 @@ int wmain(int argc, wchar_t** argv)
     }
     if (callbackSessionStart && !callbackFlags1) companionVerifyM3ProfileValid = false;
     if (callbackFlags1) { companionVerifyOmitAuth = true; companionVerifySignatureOnly = true; }
-    // RDLink verify reuses the imported clone, which authenticates only under the
-    // callback-flags1 signature-only profile. The mode takes no profile flags, so
-    // force that profile for both the Companion and RDLink clients.
-    if (rdLinkVerify) { callbackFlags1 = true; companionVerifyOmitAuth = true; companionVerifySignatureOnly = true; }
+    // A Windows enrollment must use ordinary authenticated Pair-Verify on
+    // both connections. Keep the existing profile limited to import commands.
+    if (rdLinkVerify && !enrolledDisplay) {
+        callbackFlags1 = true;
+        companionVerifyOmitAuth = true;
+        companionVerifySignatureOnly = true;
+    }
     if ((!discoveryOnly && !ncmWatch && !remoteDisplayConnect && !remotedRsdConnect && !verifyCommand && !companionPairing && !companionHost) ||
         (discoveryOnly && (argc < 2 || argc > 3)) ||
         (ncmWatch && (ncmWatchDisplayInit ? argc != 8 :
@@ -2907,11 +2923,13 @@ int wmain(int argc, wchar_t** argv)
                     : (rdLinkSystemInfoProbe && !rdLinkAutoSystemInfo ? argc != 6 : argc != 5))))) ||
         (companionVerify && !companionVerifyM3ProfileValid) ||
         (rdLinkStreamStart && argc == 7 && !rdLinkMediaRuntimeRequested) ||
-        (companionPairing && argc != 8) ||
+        (companionPairing && argc != 8 && !detailedPairingResult) ||
         (companionHost && argc != 7 && argc != 8 && argc != 9) ||
         (companionHost && argc == 9 && !companionHostMediaRuntimeRequested))
     {
         std::fwprintf(stderr, L"Usage:\n"
+            L"  OpenSidecarNativeProbe.exe --check-pairing-runtime (offline OpenSSL 3 availability check)\n"
+            L"  OpenSidecarNativeProbe.exe --rdlink-enrolled-relay-display-ncm4 <seconds> <target.json> <enrolled-result.dpapi>\n"
             L"  OpenSidecarNativeProbe.exe --sidecar-display-init-profile-self-test (offline profile-loader check)\n"
             L"  OpenSidecarNativeProbe.exe --validate-sidecar-display-init-profile <observed-display-init.json> (no device access)\n"
             L"  OpenSidecarNativeProbe.exe --validate-nwpath-stream-profile <profile.json> (no device access)\n"
@@ -2934,7 +2952,7 @@ int wmain(int argc, wchar_t** argv)
             L"  OpenSidecarNativeProbe.exe --winusb-ncm-watch-display-init <credential-target.json> <credential-result.dpapi> <host-profile.json> <native-self-info.json> <nwpath-stream-profile.json> <observed-display-init.json> (opt-in: after correlated type-2, sends one observed init and waits for its correlated AVC answer; does not claim admission or video)\n"
             L"  OpenSidecarNativeProbe.exe --winusb-ncm-watch-display-media <same arguments as display-init; NWPath profile must also include observed RTP fields> (opt-in: after a correlated AVC answer, prepares the same-session media runtime and bridges UMDF AVC frames over NCM; admission and displayed video remain unverified)\n"
             L"  OpenSidecarNativeProbe.exe --companion-host-pointer-ncm4|--companion-host-pointer-ncm2 <same arguments; opt-in case-4 pointer injection to one attached OpenSidecar display>\n"
-            L"  OpenSidecarNativeProbe.exe --companion-pair-ncm4|--companion-pair-ncm2 <discovery-seconds 3..30> <pairing-seconds 5..300> <credential-target.json> <native-self-info.json> <new-pending.dpapi> <new-result.dpapi>\n"
+            L"  OpenSidecarNativeProbe.exe --companion-pair-ncm4|--companion-pair-ncm2 <discovery-seconds 3..30> <pairing-seconds 5..300> <credential-target.json> <native-self-info.json> <new-pending.dpapi> <new-result.dpapi> [--detailed-result (NCM4 only)]\n"
             L"  OpenSidecarNativeProbe.exe --companion-resume-ncm4|--companion-resume-ncm2 <discovery-seconds 3..30> <pairing-seconds 5..300> <credential-target.json> <native-self-info.json> <existing-pending.dpapi> <new-result.dpapi>\n"
             L"  OpenSidecarNativeProbe.exe --companion-pair-type10-ncm4|--companion-resume-type10-ncm4 <same arguments as pair/resume>\n"
             L"Diagnostic commands require the diagnostic driver already bound; WinUSB host mode requires its user-mode interfaces already bound and registered. Both require configuration 5 selected and NCM active.\n"
@@ -4238,9 +4256,13 @@ int wmain(int argc, wchar_t** argv)
             return 4;
         }
 
+        bool codeRequested = false;
+        bool codeEntered = false;
         const OpenSidecar::CompanionPairSetupPinProvider pinProvider =
-            [passwordType = static_cast<uint8_t>(type10Pairing ? 10 : 3)](std::string& password) {
-                return ReadOperatorPassword(passwordType, password);
+            [&codeRequested, &codeEntered, passwordType = static_cast<uint8_t>(type10Pairing ? 10 : 3)](std::string& password) {
+                codeRequested = true;
+                codeEntered = ReadOperatorPassword(passwordType, password);
+                return codeEntered;
             };
         auto pairing = OpenSidecar::RunNativeCompanionPairing(channel, budgetMs,
             pairSetupBudgetMs, identity, binding, pendingCredentialPath,
@@ -4341,6 +4363,19 @@ int wmain(int argc, wchar_t** argv)
             inboundStreamStart ? L"true" : L"false",
             inboundStreamStartValid ? L"true" : L"false");
         winrt::uninit_apartment();
+        // The attended launcher must leave stdin and stdout attached to a
+        // real console. Give it a bounded outcome without capturing the PIN
+        // or parsing a transcript. Keep the original CLI exit behavior.
+        if (detailedPairingResult && !systemInfoResponse)
+        {
+            if (!pairing.PairSetupStarted) return 20;
+            if (retryDelayPresent) return 21;
+            if (pairSetupError) return codeRequested ? 22 : 23;
+            if (codeRequested && !codeEntered) return 24;
+            if (!enrolled) return codeRequested ? 25 : 26;
+            if (!verified) return 27;
+            return 28;
+        }
         return systemInfoResponse ? 0 : 5;
     }
 
@@ -4376,7 +4411,7 @@ int wmain(int argc, wchar_t** argv)
         // imported loader. The live Pair-Verify still proves or disproves peer
         // acceptance; this only selects which loader initializes the client.
         bool importedCredentialUsed = false;
-        if (targetMatches && FAILED(loaded))
+        if (!enrolledDisplay && targetMatches && FAILED(loaded))
         {
             const HRESULT importedLoaded =
                 OpenSidecar::InitializeCompanionImportedClientFromDpapiFile(

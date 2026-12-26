@@ -23,8 +23,10 @@ Companion service. The probe released both interfaces.
 
 The ARM64 release and USB trigger programs accepted a display profile
 generated locally on macOS with AVConference. Both checks ran offline.
-The Surface still needs a Mac pairing for a live session. Authentication,
-desktop streaming, iPad playback and input remain unverified on this hardware.
+The Surface needs a confirmed pairing for a live session. The
+[direct Windows pairing test](surface-pro-12.md#request-a-direct-ipad-pairing)
+depends on iPad approval. Authentication, desktop streaming, iPad playback
+and input remain unverified on this hardware.
 
 The live measurements below describe the upstream x64 setup.
 

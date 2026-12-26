@@ -5,7 +5,8 @@ All notable changes to the public snapshot. Dates are YYYY-MM-DD.
 ## 2026-12-26
 
 - Generate a private display profile on macOS from a fresh iPad Companion offer without recording a session.
-- Check for missing Mac pairing and display files before Connect starts USB. Load the profile in both display relay modes.
+- Check for missing pairing and display files before Connect starts USB. Load the profile in all display relay modes.
+- Add an attended Windows pairing request for the measured Surface iPad. Use its active Wi-Fi route when virtual Ethernet adapters have no gateway.
 - Detect pending driver restarts and wait for the same iPad after a USB mode change. **Resume** checks the current mode without requesting another switch.
 - Add a Surface USB control test with a separate recovery file check and driver query result.
 - Load the USB signer check in a fresh restore session and verify trust before changing the device.

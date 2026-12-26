@@ -77,6 +77,10 @@ def select_pairing_macs(interfaces):
     gateway_ethernet = [item for item in ethernet if item.get('gateway') is True]
     if gateway_ethernet:
         primary = _choose_unique(gateway_ethernet, 'primary Ethernet')
+    elif wifi_item and wifi_item.get('up') is True and wifi_item.get('gateway') is True:
+        # A Surface can have several active virtual Ethernet adapters without
+        # a default route. Use the measured Wi-Fi route in that case.
+        primary = wifi_item
     elif ethernet:
         primary = _choose_unique(ethernet, 'Ethernet')
     elif wifi_item:

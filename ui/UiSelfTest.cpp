@@ -571,12 +571,21 @@ void RunSettingsTests() {
     const auto pairing = JoinPath(privateDir, L"pairing-export");
     const auto metadata = JoinPath(imports, L"target.json");
     const auto identity = JoinPath(pairing, L"identity-rapport-self-clone.dpapi");
-    Check(setup() == L"Mac pairing and display profile needed", "empty kit blocks Connect");
+    Check(setup() == L"Pairing and display profile needed", "empty kit blocks Connect");
     Check(CreateDirectoryW(profiles.c_str(), nullptr) && WriteTextFileUtf8(profile, "{}") &&
-          setup() == L"Mac pairing needed", "profile alone cannot start USB");
+          setup() == L"iPad pairing needed", "profile alone cannot start USB");
     Check(CreateDirectoryW(privateDir.c_str(), nullptr) && CreateDirectoryW(imports.c_str(), nullptr) &&
-          WriteTextFileUtf8(metadata, "{}") && setup() == L"Mac pairing needed",
+          WriteTextFileUtf8(metadata, "{}") && setup() == L"iPad pairing needed",
           "pairing metadata alone cannot start USB");
+    const auto enrollments = JoinPath(root, L"artifacts\\native-credentials");
+    const auto enrolled = JoinPath(enrollments, L"paired-ipad.result.dpapi");
+    const auto usbTarget = artifactFile(L"credential-target.json");
+    Check(CreateDirectoryW(enrollments.c_str(), nullptr) && WriteTextFileUtf8(enrolled, "fixture") &&
+          setup() == L"iPad pairing needed", "never mix an enrollment with Mac target metadata");
+    Check(WriteTextFileUtf8(usbTarget, "{}") && setup().empty(), "direct pairing with its USB target");
+    DeleteFileW(enrolled.c_str());
+    DeleteFileW(usbTarget.c_str());
+    RemoveDirectoryW(enrollments.c_str());
     Check(CreateDirectoryW(pairing.c_str(), nullptr) && WriteTextFileUtf8(identity, "fixture") &&
           setup().empty() && paths.SessionSetupError(profile).empty(),
           "accept default and absolute profile locations");

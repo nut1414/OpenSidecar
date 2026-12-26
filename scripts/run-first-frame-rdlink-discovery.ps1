@@ -15,16 +15,19 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path $PSScriptRoot -Parent
-$target = Join-Path $repoRoot '.phase-a-private\windows-import\target.json'
-$credential = Join-Path $repoRoot '.phase-a-private\pairing-export\identity-rapport-self-clone.dpapi'
+. (Join-Path $PSScriptRoot 'sidecar-connection.ps1')
+$inputs = Get-SidecarSessionInputs -RepoRoot $repoRoot
+$target = $inputs.TargetPath
+$credential = $inputs.CredentialPath
+if (!$target -or !$credential) { throw 'iPad pairing needed. No USB request was sent.' }
 $hostProfile = Join-Path $repoRoot '.phase-a-private\windows-import\host-profile.json'
 $hostIrk = Join-Path $repoRoot '.phase-a-private\windows-import\host-irk-clone.dpapi'
-foreach ($inputFile in @($target, $credential)) {
-    if (!(Test-Path -LiteralPath $inputFile -PathType Leaf)) {
-        throw 'A required local credential input is unavailable; no USB request was sent.'
-    }
-}
 $relayOptions = @{}
+if ($inputs.UseEnrolledPairing) {
+    if (!$RelayDisplay) { throw 'Direct iPad pairing requires the display session command.' }
+    $relayOptions.EnrolledDisplay = $true
+    $SkipHostAdvertise = $true
+}
 if ($SessionState) { $relayOptions.SessionState = $SessionState }
 if ($StartNotificationProxy -or $StartAfc) {
     $HoldLockdownSession = $true

@@ -10,6 +10,7 @@ param(
     [switch]$NativeRdlinkRouteCompare,
     [switch]$CompareBeforeRdlinkVerify,
     [switch]$NativeCompanionPairing,
+    [switch]$DetailedPairingResult,
     [ValidateRange(3,30)][int]$PairDiscoverySeconds=8,
     [ValidateRange(5,300)][int]$PairingSeconds=120,
     [string]$CredentialTargetPath,
@@ -22,6 +23,7 @@ param(
     [switch]$NativeRdlinkSystemInfoProbe,
     [switch]$NativeRdlinkDiscover,
     [switch]$NativeRdlinkRelayDisplay,
+    [switch]$EnrolledDisplay,
     [switch]$PromptWifiToggleAfterNcmStart,
     [switch]$Ncm4Only,
     [switch]$PreTriggerUsbHostStack,
@@ -78,6 +80,12 @@ if (($HostProfilePath -and !$HostIrkPath) -or ($HostIrkPath -and !$HostProfilePa
 }
 if ($HostProfilePath -and !$NativeRdlinkDiscover) {
     throw 'HostProfilePath/HostIrkPath require NativeRdlinkDiscover.'
+}
+if ($DetailedPairingResult -and !$NativeCompanionPairing) {
+    throw 'Detailed pairing results require an interactive pairing attempt.'
+}
+if ($EnrolledDisplay -and (!$NativeRdlinkRelayDisplay -or $HostProfilePath -or $HostIrkPath)) {
+    throw 'Direct pairing requires a display relay without an imported host profile.'
 }
 if ($NativeRdlinkRelayDisplay -and (!$NativeRdlinkVerify -or !$NativeRdlinkDiscover -or !$NativeRdlinkSystemInfoProbe)) {
     throw 'USB Relay display probe requires RDLink verify, fresh discovery and system-info probe.'
@@ -489,6 +497,7 @@ try {
             if ($NativeRdlinkDiscover) {
                 $mode = if ($NativeRdlinkSystemInfoProbe) { '--rdlink-systeminfo-auto-ncm4' } else { '--rdlink-discover-ncm4' }
                 if ($NativeRdlinkRelayDisplay) { $mode = '--rdlink-relay-display-auto-ncm4' }
+                if ($EnrolledDisplay) { $mode = '--rdlink-enrolled-relay-display-ncm4' }
                 if ($HostProfilePath -and $HostIrkPath) {
                     if ($NativeRdlinkSystemInfoProbe -and !$NativeRdlinkRelayDisplay) {
                         throw 'HostProfilePath/HostIrkPath cannot be combined with non-relay systeminfo mode.'
@@ -675,9 +684,12 @@ try {
             }
             "[$((Get-Date).ToString('o'))] Starting interactive native Companion Pair-Setup. Password input is console-only and is not copied to this report." | Add-Content $report
             # Invoke directly so the native client's password prompt retains the real console.
-            & $nativeProbe '--companion-pair-ncm4' ([string]$PairDiscoverySeconds) ([string]$PairingSeconds) `
-                $CredentialTargetPath $NativeSelfInfoPath $PendingCredentialPath $ResultCredentialPath
+            $pairArgs = @('--companion-pair-ncm4', [string]$PairDiscoverySeconds, [string]$PairingSeconds,
+                $CredentialTargetPath, $NativeSelfInfoPath, $PendingCredentialPath, $ResultCredentialPath)
+            if ($DetailedPairingResult) { $pairArgs += '--detailed-result' }
+            & $nativeProbe @pairArgs
             $nativePairExit = $LASTEXITCODE
+            if ($null -ne $SessionState) { $SessionState.PairingExitCode = $nativePairExit }
             "NATIVE_COMPANION_PAIR_EXIT=$nativePairExit" | Add-Content $report
             Write-Output "NATIVE_COMPANION_PAIR_EXIT=$nativePairExit"
             if ($nativePairExit -ne 0) { throw "Native Companion Pair-Setup/session probe exited with code $nativePairExit" }

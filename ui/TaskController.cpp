@@ -116,11 +116,14 @@ bool SetStartWithWindows(bool enabled) {
 std::wstring OpenSidecarPaths::SessionSetupError(const std::wstring& displayProfile) const {
     // Only check file attributes. The runner validates the media profile and
     // the native probe handles the user's pairing during an actual connection.
-    const bool pairing = FileExists(JoinPath(repoRoot, L".phase-a-private\\windows-import\\target.json")) &&
-        FileExists(JoinPath(repoRoot, L".phase-a-private\\pairing-export\\identity-rapport-self-clone.dpapi"));
+    const bool pairing =
+        (FileExists(JoinPath(repoRoot, L".phase-a-private\\windows-import\\target.json")) &&
+         FileExists(JoinPath(repoRoot, L".phase-a-private\\pairing-export\\identity-rapport-self-clone.dpapi"))) ||
+        (FileExists(JoinPath(repoRoot, L"artifacts\\usb-debug\\credential-target.json")) &&
+         FileExists(JoinPath(repoRoot, L"artifacts\\native-credentials\\paired-ipad.result.dpapi")));
     const bool display = FileExists((std::filesystem::path(repoRoot) / displayProfile).native());
-    if (!pairing && !display) return L"Mac pairing and display profile needed";
-    if (!pairing) return L"Mac pairing needed";
+    if (!pairing && !display) return L"Pairing and display profile needed";
+    if (!pairing) return L"iPad pairing needed";
     if (!display) return L"Display profile needed";
     return {};
 }

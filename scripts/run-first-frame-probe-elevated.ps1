@@ -353,7 +353,7 @@ try {
             Write-Host "Checked $($video.encoder) at $($video.width) x $($video.height), $($video.fps) FPS."
         }
     }
-    Invoke-SidecarConnectionLoop -StopPath $stopPath -Publish {
+    Invoke-SidecarConnectionLoop -StopPath $stopPath -StopOnAdmissionFailure:$inputs.UseEnrolledPairing -Publish {
         param($phase, $attempt)
         $status.Phase = $phase
         $status.Attempt = $attempt
@@ -370,6 +370,9 @@ try {
 catch {
     $status.ExitCode = 1
     $status.Error = if ($status.Error) { $status.Error }
+    elseif ($inputs.UseEnrolledPairing -and $status.Phase -eq 'Connecting') {
+        'The direct iPad session did not start. Check the USB report.'
+    }
     elseif ($arm64 -and $status.Phase -eq 'Starting') {
         'Startup check failed. Run scripts/test-video-encoder.ps1 and check the transcript.'
     } else { 'Session runner failed.' }

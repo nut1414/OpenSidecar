@@ -7,14 +7,23 @@ function Get-SidecarSessionInputs {
         $DisplayProfile = 'profiles/display-init-profile.json'
     }
     $path = [IO.Path]::Combine($RepoRoot, $DisplayProfile)
-    $identity = (Test-Path -LiteralPath (Join-Path $RepoRoot '.phase-a-private/windows-import/target.json') -PathType Leaf) -and
-        (Test-Path -LiteralPath (Join-Path $RepoRoot '.phase-a-private/pairing-export/identity-rapport-self-clone.dpapi') -PathType Leaf)
+    $macTarget = Join-Path $RepoRoot '.phase-a-private/windows-import/target.json'
+    $macRecord = Join-Path $RepoRoot '.phase-a-private/pairing-export/identity-rapport-self-clone.dpapi'
+    $usbTarget = Join-Path $RepoRoot 'artifacts/usb-debug/credential-target.json'
+    $enrollment = Join-Path $RepoRoot 'artifacts/native-credentials/paired-ipad.result.dpapi'
+    $imported = (Test-Path -LiteralPath $macTarget -PathType Leaf) -and (Test-Path -LiteralPath $macRecord -PathType Leaf)
+    $paired = (Test-Path -LiteralPath $usbTarget -PathType Leaf) -and (Test-Path -LiteralPath $enrollment -PathType Leaf)
+    $identity = $imported -or $paired
     $display = Test-Path -LiteralPath $path -PathType Leaf
-    $missing = if (!$identity -and !$display) { 'Mac pairing and display profile needed' }
-        elseif (!$identity) { 'Mac pairing needed' }
+    $missing = if (!$identity -and !$display) { 'Pairing and display profile needed' }
+        elseif (!$identity) { 'iPad pairing needed' }
         elseif (!$display) { 'Display profile needed' }
     [pscustomobject]@{
-        ImportedMacIdentityPresent = $identity
+        ImportedMacIdentityPresent = $imported
+        NativePairingPresent = $paired
+        UseEnrolledPairing = $paired -and !$imported
+        TargetPath = if ($imported) { $macTarget } elseif ($paired) { $usbTarget }
+        CredentialPath = if ($imported) { $macRecord } elseif ($paired) { $enrollment }
         DisplayProfilePresent = $display
         DisplayProfilePath = $path
         Error = $missing
@@ -59,7 +68,8 @@ function Wait-SidecarDelay([string]$StopPath, [int]$Milliseconds) {
 }
 
 function Invoke-SidecarConnectionLoop {
-    param([string]$StopPath, [scriptblock]$Publish, [scriptblock]$Prepare, [scriptblock]$Connect)
+    param([string]$StopPath, [scriptblock]$Publish, [scriptblock]$Prepare, [scriptblock]$Connect,
+        [switch]$StopOnAdmissionFailure)
     $attempt = 0
     $retrySeconds = 2
     $waiting = $false
@@ -115,9 +125,12 @@ function Invoke-SidecarConnectionLoop {
                 continue
             }
             # Never include device identifiers or credential paths in status.
-            if (!$session.Established) { Write-Warning 'Sidecar attempt interrupted. Checking USB before retry.' }
+            if (!$session.Established -and !$StopOnAdmissionFailure) { Write-Warning 'Sidecar attempt interrupted. Checking USB before retry.' }
         }
         if ([IO.File]::Exists($StopPath)) { break }
+        if ($StopOnAdmissionFailure -and !$session.Established) {
+            throw 'The direct iPad session did not start. No automatic retry was sent.'
+        }
         if ($session.Established -and $session['ResumeFailed'] -eq $true) {
             # The in-place RDLink confirmation failed. The iPad keeps its
             # waiting overlay but no longer accepts the old TCP session, so

@@ -28,6 +28,20 @@ class WindowsPairingIdentityTests(unittest.TestCase):
             'wifiMAC': bytes.fromhex('020000000002'),
         })
 
+    def test_active_wifi_route_wins_over_virtual_ethernet_without_gateways(self):
+        adapters = [
+            {'kind': 'Ethernet', 'up': True, 'gateway': False, 'mac': '020000000001'},
+            {'kind': 'Ethernet', 'up': True, 'gateway': False, 'mac': '020000000002'},
+            {'kind': 'Wireless80211', 'up': False, 'gateway': False, 'mac': '020000000003'},
+            {'kind': 'Wireless80211', 'up': True, 'gateway': True, 'mac': '020000000004'},
+        ]
+        result = select_pairing_macs(adapters)
+        self.assertEqual(result['mac'], bytes.fromhex('020000000004'))
+        self.assertEqual(result['wifiMAC'], result['mac'])
+        adapters[3]['gateway'] = False
+        with self.assertRaisesRegex(ValueError, 'Ambiguous Ethernet'):
+            select_pairing_macs(adapters)
+
     def test_ambiguous_primary_routes_fail_closed(self):
         adapters = [
             {'kind': 'Ethernet', 'description': 'Adapter A', 'up': True,

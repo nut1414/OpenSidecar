@@ -50,5 +50,6 @@ $cpu = Get-ItemPropertyValue 'HKLM:\HARDWARE\DESCRIPTION\System\CentralProcessor
     SupportedIpadsConnected = $boot.ExactIpadCount
     PythonEnvironmentPresent = Test-Path -LiteralPath (Join-Path $root '.venv-native-identity/Scripts/python.exe')
     ImportedMacIdentityPresent = $inputs.ImportedMacIdentityPresent
+    NativePairingPresent = $inputs.NativePairingPresent
     DisplayProfilePresent = $inputs.DisplayProfilePresent
 }
