@@ -8,9 +8,16 @@ to a higher one in a bug report or a release note.
 
 The [Surface guide](surface-pro-12.md) describes the native builds, media
 checks and test drivers. GitHub's ARM64 runner can exercise the software path,
-the hardware rejection path and the Sidecar packetizer. Physical Qualcomm
-encoding, driver binding and playback on an iPad need separate checks.
-All live measurements below describe the upstream x64 setup.
+the hardware rejection path and the Sidecar packetizer.
+
+On a physical Surface Pro 12 inch with Snapdragon X Plus, FFmpeg selected
+**QCOM Hardware Encoder - H264**. Synthetic video passed at 1440 × 1080 and
+2196 × 1464 at both 30 and 60 fps. At the panel resolution, 300 frames
+arrived at 60.22 fps in a paced 60 fps check. Windows also loaded the ARM64
+USB driver for one supported iPad with no device error. Playback and input
+on this Surface remain unverified.
+
+The live measurements below describe the upstream x64 setup.
 
 ## Reference environment
 

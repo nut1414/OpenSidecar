@@ -147,29 +147,49 @@ For a separate extended display, the optional `.\scripts\install.ps1` installs
 the virtual display and trusts its test certificate system wide. With no
 virtual display the capture can mirror the primary monitor.
 
-The USB binding operation temporarily replaces the Apple USB driver and adds
-test certificate trust for the computer. Read the [USB runbook](usb-runbook.md)
-first. In an **administrator Windows PowerShell 5.1** window, run
-`.\scripts\usb-diagnostic-bind.ps1 -CheckOnly`. Confirm `TestDriverBootReady`
-and exactly one supported iPad. For an unfamiliar test signer, obtain the
-`USB test certificate SHA256` value from **Build and validate USB package**
-in the matching trusted workflow run or your original local build log.
-Verify the source of the build before trusting that value. Check the package
-and certificate before switching drivers.
+## Test the iPad USB connection
+
+You can test USB before starting a display session. Measure the iPad once
+with the healthy Apple driver using `.\scripts\refresh-native-credential-target.ps1`.
+Keep Apple Devices open for measurement, then close it once syncing finishes.
+For an iPad already using the OpenSidecar driver, keep the existing target
+record and the original kit.
+
+Read the [USB runbook](usb-runbook.md). The install action replaces the iPad's
+USB driver and trusts a test certificate for the whole computer. Apple Devices
+will lose access to this iPad until you restore the original binding. Obtain
+the **USB test certificate SHA256** from **Build and validate USB package**
+in the trusted workflow run for your kit or your original local build log.
+
+Run the default check as your normal user in Windows PowerShell. It verifies
+the package, certificate digest, boot policy and exact iPad match.
 
 ```powershell
 $digest = Read-Host 'Reviewed USB test certificate SHA256 from the build log'
-.\scripts\usb-diagnostic-bind.ps1 -CheckOnly -ReviewedCertificateSha256 $digest
+.\scripts\test-surface-usb.ps1 -ReviewedCertificateSha256 $digest
 ```
 
-Continue only after that check succeeds and the iPad target has been measured.
+Choose the command that matches the reported service.
 
-```powershell
-.\scripts\usb-diagnostic-bind.ps1 -ReviewedCertificateSha256 $digest
-.\scripts\check-pairverify-usb-readiness.ps1
-```
+| Service | Command |
+|---|---|
+| `usbccgp` | `.\scripts\test-surface-usb.ps1 -Action InstallAndTest -ReviewedCertificateSha256 $digest` |
+| `OpenSidecarUsbDriver` | `.\scripts\test-surface-usb.ps1 -Action Test -ReviewedCertificateSha256 $digest` |
 
-Follow any Windows restart request. Once the diagnostic driver reports ready,
+Press Enter when ready for the Windows administrator prompt. Keep the iPad
+unlocked and connected. The test checks the installed driver and the recovery
+file, requests the USB mode at most once, starts both NCM interfaces and
+releases them. The test leaves the driver and certificate installed. A pass
+covers these USB controls only. The test does not authenticate or send video.
+
+If the test stops, check the latest `artifacts/usb-debug/surface-usb-*.json`.
+A blank `BindingSnapshotExists` means the check could not confirm whether
+the recovery file exists. A value of `false` means the file was missing.
+Keep the original kit and review the failure before retrying. The
+`native-config5-*.log` file records individual interface checks if they ran.
+
+If Windows requests a restart, restart and use **Test**. Once the USB check
+passes and the Mac identity and display profile are ready,
 open the UI as your normal user, select the encoder, then click **Connect**.
 Windows may request elevation for the runner. The existing on demand task
 described in [the session guide](getting-started.md#6-run-the-session) is optional.

@@ -5,6 +5,7 @@ param(
     [switch]$UseCurrentMode,
     [switch]$StartNcm,
     [switch]$CheckOnly,
+    [switch]$ValidateBindingOnly,
     [switch]$NativeNcmProbe,
     [switch]$NativeRdlinkRouteCompare,
     [switch]$CompareBeforeRdlinkVerify,
@@ -214,6 +215,11 @@ foreach ($entry in @(
         (Get-FileHash -LiteralPath $activeFile -Algorithm SHA256).Hash -ine $entry.Expected) {
         throw 'The active diagnostic DriverStore package does not match the validated staged package'
     }
+}
+if ($ValidateBindingOnly) {
+    # Verify the active DriverStore files before a caller prepares the USB mode.
+    # The actual test repeats the check after the iPad reattaches.
+    return $activeInf
 }
 $reportDirectory = Join-Path $repoRoot 'artifacts/usb-debug'
 New-Item -ItemType Directory -Force $reportDirectory | Out-Null

@@ -60,6 +60,55 @@ $manifest.Hashes.PSObject.Properties.Remove('OpenSidecarUsbDriver.sys')
 $manifest | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $fixturePackage 'manifest.json')
 Expect-PackageRejection 'inventory'; $checks++
 
+# Use the production target guard on a synthetic composite iPad. Its two
+# interfaces must not count as extra devices or stand in for a missing parent.
+$surfaceScript = Join-Path $PSScriptRoot 'test-surface-usb.ps1'
+$parseErrors = $null
+$tree = [Management.Automation.Language.Parser]::ParseFile($surfaceScript, [ref]$null, [ref]$parseErrors)
+if ($parseErrors) { throw $parseErrors }
+$guard = $tree.Find({ param($node)
+    $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Get-MeasuredSurfaceParent'
+}, $true)
+if (!$guard) { throw 'Missing Surface target guard.' }
+& {
+    . ([scriptblock]::Create($guard.Extent.Text))
+    $debugDir = $fixtureRoot
+    $record = Join-Path $debugDir 'credential-target.json'
+    '{"version":1,"instance_hash":"d910101fe615086fcf9adfaa71b7bdd39c2c63e8e849d08c40266a306f12fcf6"}' |
+        Set-Content -LiteralPath $record -Encoding ASCII
+    $parent = [pscustomobject]@{InstanceId='USB\VID_05AC&PID_12AB\0000000000000000';Status='OK'}
+    $other = [pscustomobject]@{InstanceId='USB\VID_05AC&PID_12AB\1111111111111111';Status='OK'}
+    $children = @('00','01' | ForEach-Object {
+        [pscustomobject]@{InstanceId="USB\VID_05AC&PID_12AB&MI_$_\FIXTURE";Status='OK'}
+    })
+    function Get-PnpDevice([switch]$PresentOnly) { $devices }
+    function Get-PnpDeviceProperty($InstanceId, $KeyName) {
+        if ($InstanceId -ne $parent.InstanceId) { throw 'Wrong parent query' }
+        if ($KeyName -eq 'DEVPKEY_Device_ProblemCode') { return [pscustomobject]@{Data=$problemCode} }
+        if ($KeyName -ne 'DEVPKEY_Device_Service') { throw 'Unexpected parent property' }
+        [pscustomobject]@{Data=$expectedService}
+    }
+    $devices = $children + $parent
+    $problemCode = 0
+    foreach ($expectedService in 'usbccgp','OpenSidecarUsbDriver') {
+        $id = $null
+        if ((Get-MeasuredSurfaceParent -Instance ([ref]$id)) -ne $expectedService -or $id -ne $parent.InstanceId) {
+            throw 'Healthy iPad rejected or wrong parent selected.'
+        }
+    }
+    $problemCode = 10
+    $reason = ''
+    try { Get-MeasuredSurfaceParent | Out-Null } catch { $reason = $_.Exception.Message }
+    if ($reason -notmatch 'reported a problem') { throw 'Unhealthy driver accepted.' }
+    $problemCode = 0
+    foreach ($devices in $children,($children + $parent + $other),($children + $other)) {
+        $reason = ''
+        try { Get-MeasuredSurfaceParent | Out-Null } catch { $reason = $_.Exception.Message }
+        if ($reason -notmatch 'exactly one healthy|does not match') { throw 'Ambiguous, missing or changed iPad accepted.' }
+    }
+}
+$checks += 6
+
 # Execute the production runner's control/try/finally tail unchanged, supplying
 # a fake CLI function. Omit its environment/device setup, so no PnP/USB call,
 # executable launch, elevation or boot-policy mutation occurs in these checks.

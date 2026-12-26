@@ -6,7 +6,13 @@ param()
 # Read-only and sanitized: never emit device instance IDs or snapshot contents.
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'windows-platform.ps1')
+$snapshotExists = $null
+$stage = 'snapshot'
 try {
+    $snapshot = Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) `
+        'OpenSidecarUsbDiagnostic\diagnostic-binding.json'
+    $snapshotExists = Test-Path -LiteralPath $snapshot -PathType Leaf -ErrorAction Stop
+    $stage = 'inventory'
     $presentDevices = @(Get-PnpDevice -PresentOnly)
     $ipads = @($presentDevices | Where-Object {
         $_.InstanceId -match '^USB\\VID_05AC&PID_12AB\\'
@@ -33,33 +39,55 @@ try {
             }
         }
     })
-    $snapshot = Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) `
-        'OpenSidecarUsbDiagnostic\diagnostic-binding.json'
+    $stage = 'driver_query'
     $driverGatePassed = $devices.Count -eq 1 -and
         $devices[0].Service -eq 'OpenSidecarUsbDriver' -and
         $devices[0].Status -eq 'OK'
-    $driverQuery = [ordered]@{ Attempted = $false; ExitCode = $null; Phase = $null; OperationStatus = $null; Ready = $false }
+    $driverQuery = [ordered]@{
+        Attempted = $false; ExitCode = $null; Phase = $null; OperationStatus = $null
+        Failure = $null; Win32Error = $null; Selected = $null; Configurations = $null
+        ControlStatus = $null; UsbStatus = $null; Ready = $false
+    }
     $ctl = Join-Path (Get-OpenSidecarPackageRoot (Split-Path $PSScriptRoot -Parent)) 'usb-diagnostic-package\OpenSidecarUsbCtl.exe'
     if ($driverGatePassed -and (Test-Path -LiteralPath $ctl -PathType Leaf)) {
         # status is a GET_MODE query, never SET_MODE/configure/release.
         # Only the numeric state line is returned; suppress all raw tool output.
         $driverQuery.Attempted = $true
-        $queryLines = @(& $ctl status 2>&1)
-        $driverQuery.ExitCode = $LASTEXITCODE
+        # Windows PowerShell 5.1 can turn redirected native stderr into a
+        # terminating error. Keep the exit code and snapshot in that case.
+        $previous = $ErrorActionPreference
+        try {
+            $ErrorActionPreference = 'Continue'
+            $queryLines = @(& $ctl status 2>&1)
+            $driverQuery.ExitCode = $LASTEXITCODE
+        } finally { $ErrorActionPreference = $previous }
+        $states = 0
         foreach ($line in $queryLines) {
-            if ([string]$line -match '^phase=(\d+) configurations=\d+ selected=\d+ status=(0x[0-9a-fA-F]+)$') {
+            if ([string]$line -match '^phase=(\d+) configurations=(\d+) selected=(\d+) status=(0x[0-9a-fA-F]+)$') {
+                $states++
                 $driverQuery.Phase = [int]$Matches[1]
-                $driverQuery.OperationStatus = $Matches[2]
+                $driverQuery.Configurations = [int]$Matches[2]
+                $driverQuery.Selected = [int]$Matches[3]
+                $driverQuery.OperationStatus = $Matches[4]
+            } elseif ([string]$line -match '^(?:Need exactly one diagnostic iPad; found \d+, )?(open|IOCTL|enumeration) error (\d{1,10})$') {
+                $driverQuery.Failure = $Matches[1]
+                $driverQuery.Win32Error = [long]$Matches[2]
+            } elseif ([string]$line -match '^last_control request=0x45 function=0x17 value=0x0 status=(0x[0-9a-f]{1,8}) usb_status=(0x[0-9a-f]{1,8}) ') {
+                $driverQuery.ControlStatus = $Matches[1]
+                $driverQuery.UsbStatus = $Matches[2]
             }
         }
-        $driverQuery.Ready = $driverQuery.ExitCode -eq 0 -and $driverQuery.Phase -eq 1
+        $driverQuery.Ready = $states -eq 1 -and $driverQuery.ExitCode -eq 0 -and
+            $driverQuery.Phase -eq 1 -and $driverQuery.Selected -eq 0 -and
+            $driverQuery.Configurations -in 1..255 -and $driverQuery.OperationStatus -eq '0x00000000' -and
+            !$driverQuery.Failure -and !$driverQuery.ControlStatus
     }
     [pscustomobject]@{
         ReadOnly = $true
         IPadCount = $ipads.Count
         Devices = $devices
         PresentAppleUsbDevices = $appleDevices
-        BindingSnapshotExists = Test-Path -LiteralPath $snapshot -PathType Leaf
+        BindingSnapshotExists = $snapshotExists
         DiagnosticDriverGatePassed = $driverGatePassed
         DriverQuery = [pscustomobject]$driverQuery
         FullHardwareReadinessVerified = $false
@@ -69,6 +97,8 @@ try {
     [pscustomobject]@{
         ReadOnly = $true
         Result = 'device_status_query_failed'
+        FailedStage = $stage
+        BindingSnapshotExists = $snapshotExists
         ErrorType = $_.Exception.GetType().Name
         AuthAttempted = $false
     } | ConvertTo-Json
