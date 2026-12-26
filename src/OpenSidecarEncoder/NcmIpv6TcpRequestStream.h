@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Ipv6TcpRequestStream.h"
+#include "NcmIpv6NeighborReply.h"
 #include "NcmNtb16.h"
 
 #include <cstdint>
@@ -26,6 +27,9 @@ namespace OpenSidecar
         { return m_Stream.CurrentState() == Ipv6TcpRequestStream::State::WaitingResponse; }
         bool IsPeerClosed() const noexcept
         { return m_Stream.CurrentState() == Ipv6TcpRequestStream::State::PeerClosed; }
+        bool ResetReceived() const noexcept { return m_Stream.ResetReceived(); }
+        bool RequestAcknowledged() const noexcept { return m_Stream.RequestAcknowledged(); }
+        void EnableNeighborReplies() noexcept { m_AnswerNeighbors = IsConnected(); }
         bool SynRetriesExhausted() const noexcept
         { return m_Stream.CurrentState() == Ipv6TcpRequestStream::State::SynSent &&
             m_Stream.RetryCount() >= 4; }
@@ -87,14 +91,32 @@ namespace OpenSidecar
             if (!m_PendingFrames.empty()) return false;
             std::vector<NcmNtb16DecodedBlock> blocks;
             if (!m_Receiver.Feed(bytes, size, usbShortPacket, blocks)) return false;
+            std::vector<uint8_t> neighborReply;
             for (const auto& block : blocks)
             {
                 for (const auto& ethernetFrame : block.Frames)
                 {
+                    if (m_AnswerNeighbors && neighborReply.empty() &&
+                        BuildNcmIpv6NeighborReply(m_Stream.Endpoint(), ethernetFrame.data(),
+                            ethernetFrame.size(), neighborReply)) continue;
                     std::vector<std::vector<uint8_t>> frames;
                     if (!m_Stream.Feed(ethernetFrame.data(), ethernetFrame.size(), frames)) continue;
                     for (auto& frame : frames) m_PendingFrames.push_back(std::move(frame));
                 }
+            }
+            if (!neighborReply.empty() && !IsPeerClosed() &&
+                CurrentState() != Ipv6TcpRequestStream::State::Failed)
+            {
+                // Coalesce at most one reply per transfer. If the negotiated
+                // block cannot fit both, the TCP acknowledgement takes priority.
+                m_PendingFrames.push_back(std::move(neighborReply));
+                if (EncodeNcmNtb16(m_PendingFrames, m_OutputLimits, m_OutputSequence, outputNtb))
+                {
+                    ++m_OutputSequence;
+                    return true;
+                }
+                m_PendingFrames.pop_back();
+                if (m_PendingFrames.empty()) return false;
             }
             return m_PendingFrames.empty() || EncodePending(outputNtb);
         }
@@ -117,5 +139,6 @@ namespace OpenSidecar
         uint16_t m_OutputSequence;
         std::vector<std::vector<uint8_t>> m_PendingFrames;
         bool m_PendingRetry = false;
+        bool m_AnswerNeighbors = false;
     };
 }

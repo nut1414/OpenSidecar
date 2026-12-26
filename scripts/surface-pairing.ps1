@@ -10,9 +10,14 @@ function Get-SurfacePairingOutcome([int]$Code) {
         23 { return 'The iPad declined direct pairing before offering a code.' }
         24 { return 'No pairing code was submitted.' }
         25 { return 'The pairing exchange did not complete after the code prompt.' }
-        26 { return 'The iPad did not provide a valid pairing challenge.' }
+        26 { return 'The pairing exchange stopped before a valid challenge was received.' }
         27 { return 'The new pairing could not be verified. It was not activated.' }
         28 { return 'The iPad verified pairing but the Companion session did not start.' }
+        29 { return 'USB communication failed before the iPad offered a code. Check the cable and USB driver.' }
+        30 { return 'The iPad closed the Companion connection before offering a code.' }
+        31 { return 'The iPad reset the Companion connection before offering a code.' }
+        32 { return 'The pairing request timed out without a full TCP acknowledgement.' }
+        33 { return 'The iPad acknowledged the request over TCP, but no complete pairing challenge arrived in time.' }
         default { return 'The pairing probe stopped before confirming a session.' }
     }
 }
@@ -34,6 +39,9 @@ function Confirm-SurfacePairing {
     param([hashtable]$Session, [string]$Result, [string]$Destination)
     if ($Session.PairingExitCode -isnot [int] -or $Session.PairingExitCode -ne 0) {
         throw 'Pairing and session confirmation are required.'
+    }
+    if ($Session.ReleaseExitCode -isnot [int] -or $Session.ReleaseExitCode -ne 0) {
+        throw 'USB cleanup must finish before activating pairing.'
     }
     $item = Get-Item -LiteralPath $Result -Force -ErrorAction Stop
     if ($item.PSIsContainer -or !$item.Length -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {

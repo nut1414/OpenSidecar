@@ -5,6 +5,7 @@
 param(
     [Parameter(Mandatory)][ValidatePattern('\A[0-9A-Fa-f]{64}\z')][string]$ReviewedCertificateSha256,
     [switch]$PrepareOnly,
+    [switch]$PrepareUsbMode,
     [ValidatePattern('\A[a-f0-9]{32}\z')][string]$AttemptId,
     [ValidatePattern('\AS-[0-9-]+\z')][string]$OwnerSid
 )
@@ -25,7 +26,9 @@ if ($AttemptId) {
 } elseif ($admin -or $OwnerSid) {
     throw 'Start pairing as the normal Windows user. The launcher requests elevation when ready.'
 }
-$usb = & (Join-Path $PSScriptRoot 'test-surface-usb.ps1') -Action Check -ReviewedCertificateSha256 $ReviewedCertificateSha256
+if ($PrepareOnly -and $PrepareUsbMode) { throw 'PrepareOnly cannot request a USB mode change.' }
+$matchedInstance = $null
+$usb = & (Join-Path $PSScriptRoot 'test-surface-usb.ps1') -Action Check -ReviewedCertificateSha256 $ReviewedCertificateSha256 -MatchedInstance ([ref]$matchedInstance)
 if (!$usb.TargetMatched -or !$usb.InterfaceReady -or $usb.Service -ne 'OpenSidecarUsbDriver') {
     throw 'Connect the measured iPad to its active OpenSidecar USB driver.'
 }
@@ -73,6 +76,10 @@ if (!$AttemptId) {
         Write-Host 'Keep the iPad unlocked. Approve Windows elevation for one pairing request.'
         $shell = Join-Path $env:SystemRoot 'System32/WindowsPowerShell/v1.0/powershell.exe'
         $arguments = '-NoProfile -File "{0}" -ReviewedCertificateSha256 {1} -AttemptId {2} -OwnerSid {3}' -f $PSCommandPath,$ReviewedCertificateSha256,$id,$identity.User.Value
+        if ($PrepareUsbMode) {
+            Write-Host 'After a replug, USB may briefly reconnect once to restore the display interfaces.'
+            $arguments += ' -PrepareUsbMode'
+        }
         $child = Start-Process -FilePath $shell -WorkingDirectory $root -ArgumentList $arguments -Verb RunAs -PassThru -Wait
         $report = Join-Path $debug "surface-pairing-$id.json"
         if (!(Test-Path -LiteralPath $report -PathType Leaf)) { throw 'The elevated pairing check did not finish.' }
@@ -92,7 +99,8 @@ $result = Join-Path $directory "$AttemptId.result.dpapi"
 $report = Join-Path $debug "surface-pairing-$AttemptId.json"
 $runner = Join-Path $PSScriptRoot 'run-usb-diagnostic.ps1'
 $status = [ordered]@{ Stage='binding'; PairingExitCode=$null; Outcome='Pairing did not start.'; Activated=$false }
-$session = @{ PairingExitCode=$null }
+$session = @{ PairingExitCode=$null; PairingMilliseconds=$null; ReleaseExitCode=$null }
+$modeRequested = $false
 $lock = [IO.File]::Open((Join-Path $debug 'session.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
 try {
     $item = Get-Item -LiteralPath $selfInfo -Force
@@ -106,12 +114,23 @@ try {
         throw 'Check the protected driver recovery file and USB readiness first.'
     }
     $status.Stage = 'mode'
-    & (Join-Path $PSScriptRoot 'prepare-pairverify-usb-mode.ps1') -CurrentModeOnly | Out-Null
+    if (!$matchedInstance) { throw 'The measured iPad parent is unavailable.' }
+    $allowMode = $PrepareUsbMode -and $ready.DriverQuery.ModeReadback -eq '03030300'
+    & (Join-Path $PSScriptRoot 'prepare-pairverify-usb-mode.ps1') -ExpectedInstance $matchedInstance -ExpectedInf $inf `
+        -ModeRequested ([ref]$modeRequested) -CurrentModeOnly:(!$allowMode) | Out-Null
+    if ($modeRequested) {
+        $returned = $null
+        $check = & (Join-Path $PSScriptRoot 'test-surface-usb.ps1') -Action Check -ReviewedCertificateSha256 $ReviewedCertificateSha256 -MatchedInstance ([ref]$returned)
+        if (!$check.TargetMatched -or !$check.InterfaceReady -or $check.Service -ne 'OpenSidecarUsbDriver' -or $returned -ne $matchedInstance) {
+            throw 'The same iPad and driver must return before pairing.'
+        }
+    }
     $status.Stage = 'pairing'
-    Write-Host 'Look at the unlocked iPad. Enter only a NEW pairing code shown by the iPad.'
-    Write-Host 'Never enter an unlock passcode. If no pairing code appears, press Enter on an empty line.'
+    Write-Host 'Keep the unlocked iPad connected. Allow up to 30 seconds for its first reply after discovery.'
+    Write-Host 'Wait for the Windows code prompt. Enter only a NEW pairing code shown on the iPad.'
+    Write-Host 'Never enter an unlock passcode. If prompted without a new pairing code, press Enter to cancel.'
     $options = @{
-        UseCurrentMode=$true; StartNcm=$true; NativeCompanionPairing=$true; DetailedPairingResult=$true
+        UseCurrentMode=$true; StartNcm=$true; Ncm4Only=$true; NativeCompanionPairing=$true; DetailedPairingResult=$true
         CredentialTargetPath=$target; NativeSelfInfoPath=$selfInfo; PendingCredentialPath=$pending
         ResultCredentialPath=$result; SessionState=$session
     }
@@ -122,9 +141,15 @@ try {
     $status.Stage = 'complete'
 } finally {
     $lock.Dispose()
+    $status.ModeRequested = $modeRequested
+    $status.PairingMilliseconds = $session.PairingMilliseconds
+    $status.ReleaseExitCode = $session.ReleaseExitCode
     if ($null -ne $session.PairingExitCode) {
         $status.PairingExitCode = $session.PairingExitCode
         $status.Outcome = Get-SurfacePairingOutcome $session.PairingExitCode
+        if ($session.PairingExitCode -eq 0 -and !$status.Activated) {
+            $status.Outcome = 'Pairing verified, but USB cleanup or local activation failed. Check the saved result before pairing again.'
+        }
     }
     $json = $status | ConvertTo-Json -Compress
     $file = [IO.File]::Open($report, 'CreateNew', 'Write', 'None')

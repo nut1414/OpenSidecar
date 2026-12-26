@@ -4266,7 +4266,8 @@ int wmain(int argc, wchar_t** argv)
             };
         auto pairing = OpenSidecar::RunNativeCompanionPairing(channel, budgetMs,
             pairSetupBudgetMs, identity, binding, pendingCredentialPath,
-            resultCredentialPath, selfInfo, selfInfo, type10Pairing ? 10 : 3, 0, pinProvider, companionResume);
+            resultCredentialPath, selfInfo, selfInfo, type10Pairing ? 10 : 3, 0, pinProvider, companionResume,
+            detailedPairingResult ? 30000u : 0u);
         bool sessionStartResponse = false;
         bool systemInfoResponse = false;
         bool inboundRapportRequest = false;
@@ -4372,6 +4373,16 @@ int wmain(int argc, wchar_t** argv)
             if (retryDelayPresent) return 21;
             if (pairSetupError) return codeRequested ? 22 : 23;
             if (codeRequested && !codeEntered) return 24;
+            if (!enrolled && !codeRequested)
+            {
+                using SetupResult = OpenSidecar::NativeCompanionPairSetupReport::Result;
+                const auto& link = pairing.Discovery.CompanionTcpStream;
+                if (link && link->ResetReceived()) return 31;
+                if (link && link->IsPeerClosed()) return 30;
+                if (pairing.PairSetup.Status == SetupResult::IoFailure) return 29;
+                if (link && pairing.PairSetup.Status == SetupResult::TimedOut)
+                    return link->RequestAcknowledged() ? 33 : 32;
+            }
             if (!enrolled) return codeRequested ? 25 : 26;
             if (!verified) return 27;
             return 28;

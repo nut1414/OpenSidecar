@@ -30,16 +30,22 @@ try {
     Assert-Connection ((Get-SidecarSessionInputs $kit '').Error -eq 'iPad pairing needed') 'USB trust and pending enrollment cannot start video'
     $newRecord = "$approved.new"
     [IO.File]::WriteAllText($newRecord, 'fixture')
-    foreach ($code in @($null, 2, 20, 21, 22, 23, 24, 25, 26, 27, 28)) {
+    foreach ($code in @($null, 2, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33)) {
         $blocked = $false
-        try { Confirm-SurfacePairing @{PairingExitCode=$code} $newRecord $approved }
+        try { Confirm-SurfacePairing @{PairingExitCode=$code;ReleaseExitCode=0} $newRecord $approved }
         catch { $blocked = $true }
         Assert-Connection ($blocked -and !(Test-Path $approved)) "no activation after incomplete pairing ($code)"
     }
-    Confirm-SurfacePairing @{PairingExitCode=0} $newRecord $approved
+    foreach ($release in @($null, 1)) {
+        $blocked = $false
+        try { Confirm-SurfacePairing @{PairingExitCode=0;ReleaseExitCode=$release} $newRecord $approved }
+        catch { $blocked = $true }
+        Assert-Connection ($blocked -and (Test-Path $newRecord) -and !(Test-Path $approved)) 'incomplete USB release keeps enrollment inactive'
+    }
+    Confirm-SurfacePairing @{PairingExitCode=0;ReleaseExitCode=0} $newRecord $approved
     [IO.File]::WriteAllText($newRecord, 'different')
     $blocked = $false
-    try { Confirm-SurfacePairing @{PairingExitCode=0} $newRecord $approved }
+    try { Confirm-SurfacePairing @{PairingExitCode=0;ReleaseExitCode=0} $newRecord $approved }
     catch { $blocked = $true }
     Assert-Connection ($blocked -and [IO.File]::ReadAllText($approved) -eq 'fixture') 'pairing cannot overwrite a previous enrollment'
     $setup = Get-SidecarSessionInputs $kit ''

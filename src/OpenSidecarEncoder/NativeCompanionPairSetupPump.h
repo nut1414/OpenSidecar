@@ -29,7 +29,8 @@ namespace OpenSidecar
     inline NativeCompanionPairSetupReport RunNativeCompanionPairSetup(
         Channel& channel, CompanionNcmPairSetup& session,
         const std::vector<uint8_t>& initialOutputNtb, DWORD budgetMs,
-        const CompanionPairSetupPinProvider& pinProvider = {})
+        const CompanionPairSetupPinProvider& pinProvider = {},
+        DWORD challengeBudgetMs = 0)
     {
         NativeCompanionPairSetupReport report{};
         const bool resumingAtPin = initialOutputNtb.empty() &&
@@ -135,8 +136,11 @@ namespace OpenSidecar
             report.Status != NativeCompanionPairSetupReport::Result::Complete)
             report.Status = NativeCompanionPairSetupReport::Result::TimedOut;
 
-        const ULONGLONG deadline = GetTickCount64() + budgetMs;
-        while (GetTickCount64() < deadline)
+        const ULONGLONG start = GetTickCount64();
+        const ULONGLONG setupDeadline = start + budgetMs;
+        const ULONGLONG challengeDeadline = start +
+            (challengeBudgetMs ? std::min<DWORD>(budgetMs, challengeBudgetMs) : budgetMs);
+        while (GetTickCount64() < setupDeadline)
         {
             if (session.CurrentState() == CompanionNcmPairSetup::State::Complete)
             {
@@ -155,7 +159,12 @@ namespace OpenSidecar
                 return report;
             }
 
+            // Limit the silent wait for the first response independently
+            // of the time allowed for the user and subsequent exchanges.
+            const ULONGLONG deadline = session.CurrentState() == CompanionNcmPairSetup::State::WaitingM2
+                ? challengeDeadline : setupDeadline;
             const ULONGLONG now = GetTickCount64();
+            if (now >= deadline) break;
             if (now - lastOutput >= 1000)
             {
                 std::vector<uint8_t> retry;

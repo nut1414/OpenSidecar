@@ -4,6 +4,7 @@ All notable changes to the public snapshot. Dates are YYYY-MM-DD.
 
 ## 2026-12-26
 
+- Keep the Surface reachable on NCM4 during pairing and end the wait when the peer closes the connection. Report USB errors, timeouts and cleanup separately.
 - Generate a private display profile on macOS from a fresh iPad Companion offer without recording a session.
 - Check for missing pairing and display files before Connect starts USB. Load the profile in all display relay modes.
 - Add an attended Windows pairing request for the measured Surface iPad. Use its active Wi-Fi route when virtual Ethernet adapters have no gateway.

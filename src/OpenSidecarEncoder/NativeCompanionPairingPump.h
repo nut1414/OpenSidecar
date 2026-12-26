@@ -97,7 +97,7 @@ namespace OpenSidecar
         const RapportOpackValue& outerPeerInfo,
         uint8_t passwordType = 3, uint32_t lastXid = 0,
         const CompanionPairSetupPinProvider& pinProvider = {},
-        bool pendingIdentityAlreadySaved = false)
+        bool pendingIdentityAlreadySaved = false, DWORD challengeBudgetMs = 0)
     {
         NativeCompanionPairingReport report{};
         if (!RunNativeNcmDiscovery(channel, discoveryBudgetMs, report.Discovery) ||
@@ -126,7 +126,7 @@ namespace OpenSidecar
         }
         report.PairSetupStarted = true;
         report.PairSetup = RunNativeCompanionPairSetup(channel, *report.PairSetupSession,
-            initialOutput, pairSetupBudgetMs, pinProvider);
+            initialOutput, pairSetupBudgetMs, pinProvider, challengeBudgetMs);
         if (report.PairSetup.Status != NativeCompanionPairSetupReport::Result::Complete)
             return report;
         ContinueNativeCompanionPairVerify(channel, report, usbBinding,

@@ -71,6 +71,7 @@ namespace OpenSidecar
             outputNtb.clear();
             if (m_Link.CurrentState() != Ipv6TcpRequestStream::State::WaitingResponse ||
                 !PrepareStart()) return Fail();
+            m_Link.EnableNeighborReplies();
             return AdvanceAfterWrite(outputNtb);
         }
 
@@ -79,7 +80,8 @@ namespace OpenSidecar
         {
             outputNtb.clear();
             if (m_State == State::Failed || m_State == State::Complete ||
-                !m_Link.ReadCompleted(bytes, size, usbShortPacket, outputNtb)) return Fail();
+                !m_Link.ReadCompleted(bytes, size, usbShortPacket, outputNtb) ||
+                m_Link.CurrentState() == Ipv6TcpRequestStream::State::Failed) return Fail();
             return true;
         }
 
@@ -180,8 +182,9 @@ namespace OpenSidecar
             catch (...) { return Fail(); }
             if (m_PendingFrames.empty())
             {
-                if (m_Link.CurrentState() == Ipv6TcpRequestStream::State::PeerClosed &&
-                    m_FrameDecoder.PendingBytes() != 0) return Fail();
+                // An empty FIN also ends the exchange. Still decode any
+                // response carried with FIN so a peer error or delay survives.
+                if (m_Link.IsPeerClosed()) return Fail();
                 return true;
             }
 
@@ -201,7 +204,8 @@ namespace OpenSidecar
                     m_PeerRetryDelaySecondsValid = challenge.RetryDelaySecondsValid;
                     m_PeerRetryDelaySeconds = challenge.RetryDelaySeconds;
                 }
-                if (FAILED(hr) || !IsCompanionPairSetupChallenge(challenge)) return Fail();
+                if (FAILED(hr) || !IsCompanionPairSetupChallenge(challenge) ||
+                    m_Link.IsPeerClosed()) return Fail();
                 m_M2 = std::move(frame);
                 m_State = State::WaitingPassword;
                 return true;

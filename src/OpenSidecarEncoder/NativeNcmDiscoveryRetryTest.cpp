@@ -1,6 +1,7 @@
 #include "NativeNcmDiscoveryPump.h"
 #include "NativeNcmDiscoveryMacPreservationTest.h"
 #include "NcmIpv6UnicastMdnsTest.h"
+#include "NcmIpv6PairingTransportTest.h"
 #include "DiagnosticNcmBulkChannel.h"
 
 #include <algorithm>
@@ -231,6 +232,7 @@ int wmain()
     const struct { const char* Name; bool (*Run)(); } tests[] = {
         { "bulk write completion", TestBulkWriteCompletionContract },
         { "unicast mDNS", TestNcmIpv6UnicastMdns },
+        { "pairing transport", TestNcmIpv6PairingTransport },
         { "MAC preservation", TestNativeNcmDiscoveryPreservesPeerMac },
         { "DNS-SD candidate selection", TestDnsSdNeighborCandidateSelection },
         { "neighbor solicitation retry", TestCandidateQueueAndSolicitationRetry },

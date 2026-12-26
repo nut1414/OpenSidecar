@@ -265,6 +265,16 @@ below and approve elevation with the same Windows account.
 .\scripts\pair-surface-ipad.ps1 -ReviewedCertificateSha256 $digest
 ```
 
+If unplugging the iPad reset its USB mode, add `-PrepareUsbMode` to that
+command. This allows one mode request on the previously measured iPad.
+Windows may briefly lose the device. Pairing waits for the same device and
+driver to return. Leave the cable connected throughout the attempt.
+
+The launcher starts only NCM4 for pairing. After discovery it waits up to
+30 seconds for the first challenge. A TCP acknowledgement only confirms
+transport delivery. The iPad may close the connection or never offer a code.
+Windows USB trust and administrator approval cannot authorize Sidecar.
+
 If the iPad displays a **new pairing code**, enter it in the local Windows
 console only. Typing stays hidden. Never use the device unlock passcode.
 If Windows asks for a code and the iPad shows none, press Enter on a blank
@@ -275,7 +285,9 @@ iPad. The launcher does not repeat requests or change the USB driver.
 Companion session reply and released the USB interfaces. Windows protects
 the enrollment for the current account. Pending files cannot start video.
 The latest `artifacts/usb-debug/surface-pairing-*.json` reports the stage
-and outcome without the pairing code or device identifiers.
+and outcome without the pairing code or device identifiers. It also records
+the probe duration and USB release result. A nonzero release result means
+cleanup failed. Check USB readiness before starting another session.
 
 ## Connect and disconnect
 

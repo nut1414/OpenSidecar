@@ -687,9 +687,15 @@ try {
             $pairArgs = @('--companion-pair-ncm4', [string]$PairDiscoverySeconds, [string]$PairingSeconds,
                 $CredentialTargetPath, $NativeSelfInfoPath, $PendingCredentialPath, $ResultCredentialPath)
             if ($DetailedPairingResult) { $pairArgs += '--detailed-result' }
+            $pairTimer = [Diagnostics.Stopwatch]::StartNew()
             & $nativeProbe @pairArgs
             $nativePairExit = $LASTEXITCODE
-            if ($null -ne $SessionState) { $SessionState.PairingExitCode = $nativePairExit }
+            $pairTimer.Stop()
+            if ($null -ne $SessionState) {
+                $SessionState.PairingExitCode = $nativePairExit
+                $SessionState.PairingMilliseconds = $pairTimer.ElapsedMilliseconds
+            }
+            "[$((Get-Date).ToString('o'))] Interactive pairing ended after $($pairTimer.ElapsedMilliseconds) ms." | Add-Content $report
             "NATIVE_COMPANION_PAIR_EXIT=$nativePairExit" | Add-Content $report
             Write-Output "NATIVE_COMPANION_PAIR_EXIT=$nativePairExit"
             if ($nativePairExit -ne 0) { throw "Native Companion Pair-Setup/session probe exited with code $nativePairExit" }
@@ -722,6 +728,7 @@ try {
     }
     # Always drop configured pipes; if removal happened, this logs failure without masking it.
     $released = Invoke-Diagnostic 'release'
+    if ($NativeCompanionPairing -and $null -ne $SessionState) { $SessionState.ReleaseExitCode = $released.Exit }
     if ($sessionStop -and $released.Exit -ne 0) {
         Assert-SidecarUsbAttached $released
     }

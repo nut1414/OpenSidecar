@@ -24,6 +24,10 @@ namespace OpenSidecar
               m_Request(request), m_MaximumResponse(maximumResponse) {}
 
         State CurrentState() const { return m_State; }
+        const Ipv6TcpEthernetConfig& Endpoint() const noexcept { return m_Config; }
+        bool ResetReceived() const noexcept { return m_ResetReceived; }
+        bool RequestAcknowledged() const noexcept
+        { return !m_Request.empty() && m_Acknowledged == m_Request.size(); }
         uint8_t RetryCount() const noexcept { return m_RetryCount; }
         const std::vector<uint8_t>& Response() const { return m_Response; }
         size_t AcknowledgedRequestBytes() const { return m_Acknowledged; }
@@ -127,7 +131,12 @@ namespace OpenSidecar
                 return true;
             }
 
-            if ((segment.Flags & Ipv6TcpRst) != 0) return Fail();
+            if ((segment.Flags & Ipv6TcpRst) != 0)
+            {
+                if (segment.Sequence != m_ReceiveNext) return false;
+                m_ResetReceived = true;
+                return Fail();
+            }
             if ((segment.Flags & Ipv6TcpAck) == 0 || segment.Sequence != m_ReceiveNext) return false;
             const uint32_t acknowledged = segment.Acknowledgment - (m_InitialSequence + 1);
             if (acknowledged > m_Sent) return false;
@@ -229,6 +238,7 @@ namespace OpenSidecar
         std::vector<uint8_t> m_Request, m_Response, m_TrackedFrame;
         std::vector<uint8_t> m_LastSentFrame;
         size_t m_MaximumResponse, m_Sent = 0, m_Acknowledged = 0, m_TrackedEnd = 0;
+        bool m_ResetReceived = false;
         uint32_t m_ReceiveNext = 0;
         uint16_t m_PeerMss = 1200, m_PeerWindow = 0;
         uint8_t m_RetryCount = 0;

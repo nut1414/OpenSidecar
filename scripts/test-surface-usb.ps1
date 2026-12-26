@@ -5,6 +5,7 @@
 param(
     [ValidateSet('Check','InstallAndTest','Test','Resume')][string]$Action = 'Check',
     [switch]$ProbeData,
+    [ref]$MatchedInstance,
     [Parameter(Mandatory)][ValidatePattern('\A[0-9a-fA-F]{64}\z')][string]$ReviewedCertificateSha256
 )
 $ErrorActionPreference = 'Stop'
@@ -115,6 +116,9 @@ $service = Get-MeasuredSurfaceParent -Instance ([ref]$instance)
 $interfaces = if ($service -eq 'OpenSidecarUsbDriver') { Get-SurfaceUsbInterfaces $instance }
 if ($Action -eq 'Check') {
     if ($ProbeData) { throw 'Choose a USB test action to probe data transfer.' }
+    # A caller preparing the mode needs the verified parent again. Keep
+    # the identifier in memory and out of the printable check result.
+    if ($MatchedInstance) { $MatchedInstance.Value = $instance }
     [pscustomobject]@{
         TestDriverBootReady = $true; PackageVerified = $true; TargetMatched = $true; Service = $service
         DiagnosticInterfaces = $interfaces.Total; TargetInterfaces = $interfaces.Matched; InterfaceReady = $interfaces.Ready
