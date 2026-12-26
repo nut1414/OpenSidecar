@@ -16,6 +16,7 @@
   <ItemDefinitionGroup>
     <ClCompile><LanguageStandard>stdcpp17</LanguageStandard><WarningLevel>Level4</WarningLevel>
       <TreatWarningAsError>true</TreatWarningAsError><ExceptionHandling>Sync</ExceptionHandling>
+      <RuntimeLibrary Condition="'$(Platform)'=='ARM64'">MultiThreaded</RuntimeLibrary>
     </ClCompile>
     <Link><AdditionalDependencies>SetupAPI.lib;%(AdditionalDependencies)</AdditionalDependencies></Link>
   </ItemDefinitionGroup>

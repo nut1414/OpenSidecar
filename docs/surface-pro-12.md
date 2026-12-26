@@ -94,9 +94,10 @@ up to 4K at 30 fps. The current Sidecar stream uses H.264. That recording
 limit does not predict the frame rate or latency of this complete USB path.
 
 The Windows encoder uses `-c:v h264_mf -hw_encoding 1 -pix_fmt nv12`.
-[FFmpeg's Media Foundation code](https://github.com/FFmpeg/FFmpeg/blob/n8.1/libavcodec/mf_utils.c#L569-L637)
+[The FFmpeg version used here](https://github.com/FFmpeg/FFmpeg/blob/945159fc5ba05803b630b64bfe62ace6d50b85ad/libavcodec/mf_utils.c#L569-L637)
 requests hardware transforms only with the hardware flag and reports the
-selected transform by name. [Microsoft documents asynchronous processing for hardware transforms](https://learn.microsoft.com/en-us/windows/win32/api/mfapi/nf-mfapi-mftenumex).
+selected transform by name. It [unlocks the asynchronous encoder](https://github.com/FFmpeg/FFmpeg/blob/945159fc5ba05803b630b64bfe62ace6d50b85ad/libavcodec/mfenc.c#L1175-L1196)
+before encoding. [Microsoft documents asynchronous processing for hardware transforms](https://learn.microsoft.com/en-us/windows/win32/api/mfapi/nf-mfapi-mftenumex).
 An [independent Surface Pro X Elite test](https://arm64lab.com/en/log/ffmpeg-arm64-windows-hardware-h264/)
 reported that NV12 allowed the Qualcomm encoder to start where YUV420P failed.
 Run the check above to verify the driver on your X Plus.

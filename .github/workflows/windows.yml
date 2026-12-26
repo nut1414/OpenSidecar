@@ -125,6 +125,21 @@ jobs:
         run: |
           ./scripts/build-usb-diagnostic.ps1 -Synthetic
           ./scripts/test-usb-preparation.ps1
+      - name: Check the portable USB control tool
+        run: |
+          . ./scripts/resolve-windows-build-toolchain.ps1
+          $tools = Resolve-OpenSidecarWindowsBuildToolchain
+          $dumpbin = Get-ChildItem "$($tools.InstallationPath)\VC\Tools\MSVC\*\bin\Hostarm64\arm64\dumpbin.exe" |
+            Sort-Object FullName -Descending | Select-Object -First 1
+          if (!$dumpbin) { throw 'Missing ARM64 dumpbin' }
+          $ctl = './build/ARM64/usb-diagnostic-package/OpenSidecarUsbCtl.exe'
+          $deps = & $dumpbin.FullName /dependents $ctl
+          $deps
+          if ($LASTEXITCODE -or $deps -match '(MSVCP|VCRUNTIME)\d+.*\.dll') { throw 'USB tool needs the MSVC redistributable' }
+          # No arguments prints help before opening any device.
+          $usage = & $ctl 2>&1
+          if ($LASTEXITCODE -ne 2 -or "$usage" -notmatch 'Usage: OpenSidecarUsbCtl') { throw 'USB tool did not start' }
+          exit 0
       - name: Validate the USB kit with Windows PowerShell
         shell: powershell
         run: |
