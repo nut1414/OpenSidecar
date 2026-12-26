@@ -1,0 +1,102 @@
+name: Windows builds
+on:
+  push:
+    branches: [main, feat/windows-arm64]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  applications:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: ARM64
+            runner: windows-11-arm
+          - platform: x64
+            runner: windows-2022
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check native toolchain
+        run: |
+          . ./scripts/resolve-windows-build-toolchain.ps1
+          $tools = Resolve-OpenSidecarWindowsBuildToolchain
+          $tools | Format-List
+          if ($tools.HostPlatform -ne '${{ matrix.platform }}') { throw 'Unexpected host architecture' }
+      - name: Build probes
+        run: |
+          ./scripts/build-native-probe.ps1
+          ./scripts/build-native-probe.ps1 -UsbTriggerBuild
+      - name: Build the session host and control panel
+        run: |
+          ./scripts/build-session-host.ps1
+          ./scripts/build-sidecar-ui.ps1
+      - name: Run offline Windows tests
+        run: |
+          ./scripts/test-windows-build.ps1
+          ./scripts/test-usb-config-plan.ps1 -Synthetic
+          ./scripts/build-ncm-discovery-retry-test.ps1
+          ./scripts/test-native-rapport-session-start.ps1
+      - name: Save ARM64 programs
+        if: matrix.platform == 'ARM64'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: OpenSidecar-ARM64
+          retention-days: 5
+          if-no-files-found: error
+          path: |
+            build/ARM64/Release/OpenSidecarNativeProbe.exe
+            build/ARM64/Release/OpenSidecarSessionHost.exe
+            build/ARM64/Release/OpenSidecarUi.exe
+            build/ARM64/usb-trigger/Release/OpenSidecarNativeProbe.exe
+            LICENSE
+            THIRD_PARTY_NOTICES.md
+            external/libsodium/LICENSE
+
+  drivers:
+    runs-on: windows-11-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check ARM64 driver toolchain
+        run: |
+          . ./scripts/resolve-windows-build-toolchain.ps1
+          $tools = Resolve-OpenSidecarWindowsBuildToolchain -RequireWdk
+          $tools | Format-List
+          if ($tools.HostPlatform -ne 'ARM64') { throw 'Expected native Windows on ARM' }
+      - name: Build and validate USB package
+        run: |
+          ./scripts/build-usb-diagnostic.ps1 -Synthetic
+          ./scripts/test-usb-preparation.ps1
+      - name: Build and validate display package
+        if: ${{ !cancelled() }}
+        run: ./scripts/build.ps1 -Platform ARM64
+      - name: Save ARM64 lab packages
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: OpenSidecar-ARM64-test-drivers
+          retention-days: 5
+          if-no-files-found: error
+          path: |
+            build/ARM64/usb-diagnostic-package/*.sys
+            build/ARM64/usb-diagnostic-package/*.cat
+            build/ARM64/usb-diagnostic-package/*.inf
+            build/ARM64/usb-diagnostic-package/*.exe
+            build/ARM64/usb-diagnostic-package/*.cer
+            build/ARM64/usb-diagnostic-package/manifest.json
+            build/ARM64/package/Release/*.dll
+            build/ARM64/package/Release/*.inf
+            build/ARM64/package/Release/*.cat
+            build/ARM64/package/Release/*.cer
+            build/ARM64/package/Release/*.exe
+            LICENSE
+            THIRD_PARTY_NOTICES.md
+            external/libsodium/LICENSE

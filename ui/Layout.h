@@ -6,6 +6,12 @@
 
 namespace sidecar::ui {
 
+#if defined(_M_ARM64)
+inline constexpr int kVisibleEncoderOptionCount = 2;
+#else
+inline constexpr int kVisibleEncoderOptionCount = 3;
+#endif
+
 struct RectF {
     float x = 0.0f;
     float y = 0.0f;

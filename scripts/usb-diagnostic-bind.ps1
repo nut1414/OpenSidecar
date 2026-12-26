@@ -2,8 +2,9 @@
 [CmdletBinding()]
 param([switch]$Restore, [switch]$CheckOnly)
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'windows-platform.ps1')
 $repoRoot = Split-Path $PSScriptRoot -Parent
-$package = Join-Path $repoRoot 'build/usb-diagnostic-package'
+$package = Join-Path (Get-OpenSidecarPackageRoot $repoRoot) 'usb-diagnostic-package'
 $commonDataDirectory = [Environment]::GetFolderPath([Environment+SpecialFolder]::CommonApplicationData)
 if (!$commonDataDirectory -or [IO.Path]::GetFullPath($commonDataDirectory) -ine [IO.Path]::GetFullPath($env:ProgramData)) {
     throw 'Process ProgramData does not match the system CommonApplicationData path'

@@ -56,7 +56,11 @@ struct ProbeSettings {
     Encoder encoder = Encoder::Ffmpeg;
     Source source = Source::Desktop;
     Fit fit = Fit::Fit;
+#if defined(_M_ARM64)
+    Resolution resolution = Resolution::P1440x1080;
+#else
     Resolution resolution = Resolution::Native;
+#endif
     int fps = 30;
     int bitrateMbps = 12;
     bool sidecarBar = false;

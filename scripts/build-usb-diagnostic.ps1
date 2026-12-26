@@ -1,23 +1,26 @@
 [CmdletBinding()]
-param()
+param([ValidateSet('x64', 'ARM64')][string]$Platform,
+    [switch]$Synthetic)
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'resolve-windows-build-toolchain.ps1')
+$Platform = Get-OpenSidecarPlatform -Platform $Platform
 $repoRoot = Split-Path $PSScriptRoot -Parent
 . (Join-Path $PSScriptRoot 'usb-package-validation.ps1')
-. (Join-Path $PSScriptRoot 'resolve-windows-build-toolchain.ps1')
-$toolchain = Resolve-OpenSidecarWindowsBuildToolchain
+$toolchain = Resolve-OpenSidecarWindowsBuildToolchain -Platform $Platform -RequireWdk
 $sourceHashes = Get-UsbDiagnosticSourceHashes -RepoRoot $repoRoot
-& (Join-Path $PSScriptRoot 'build-usb-component.ps1')
+& (Join-Path $PSScriptRoot 'build-usb-component.ps1') -Platform $Platform -Synthetic:$Synthetic
 $msbuild = $toolchain.MSBuildPath
-$output = Join-Path $repoRoot 'build/usb-driver'
+$output = Join-Path $repoRoot "build/$Platform/usb-driver"
+New-Item -ItemType Directory -Force $output | Out-Null
 foreach ($name in 'OpenSidecarUsbDriver', 'OpenSidecarUsbCtl') {
     $args = @((Join-Path $repoRoot "src/OpenSidecarUsb/$name.vcxproj"), '/p:Configuration=Release',
-        '/p:Platform=x64', "/p:WindowsTargetPlatformVersion=$($toolchain.WindowsTargetPlatformVersion)")
+        "/p:Platform=$Platform", "/p:WindowsTargetPlatformVersion=$($toolchain.WindowsTargetPlatformVersion)")
     if ($toolchain.ForceImportAfterCppTargets) { $args += "/p:ForceImportAfterCppTargets=$($toolchain.ForceImportAfterCppTargets)" }
     $args += @('/nologo', '/v:minimal', '/fl', "/flp:logfile=$output/$name.log;verbosity=normal")
     & $msbuild @args
     if ($LASTEXITCODE -ne 0) { throw "Build failed: $name" }
 }
-$package = Join-Path $repoRoot 'build/usb-diagnostic-package'
+$package = Join-Path (Get-OpenSidecarPackageRoot $repoRoot $Platform) 'usb-diagnostic-package'
 New-Item -ItemType Directory -Force $package | Out-Null
 foreach ($name in 'OpenSidecarUsbDriver.sys','OpenSidecarUsbDriver.inf','opensidecarusbdriver.cat') {
     Copy-Item -LiteralPath (Join-Path $output "OpenSidecarUsbDriver/$name") -Destination $package -Force
@@ -44,7 +47,9 @@ if (($sourceHashes | ConvertTo-Json -Compress) -ne ($currentSources | ConvertTo-
 }
 [ordered]@{Version=2;Signer=$sysSignature.SignerCertificate.Thumbprint;Hashes=$hashes;Sources=$sourceHashes} |
     ConvertTo-Json -Depth 4 | Set-Content (Join-Path $package 'manifest.json')
-Test-UsbDiagnosticPackage -RepoRoot $repoRoot
-. (Join-Path $PSScriptRoot 'usb-driver-environment.ps1')
-Get-UsbDriverEnvironment | Format-List
+Test-UsbDiagnosticPackage -RepoRoot $repoRoot -Platform $Platform
+if (!$Synthetic) {
+    . (Join-Path $PSScriptRoot 'usb-driver-environment.ps1')
+    Get-UsbDriverEnvironment | Format-List
+}
 Write-Output "Test-signed diagnostic package prepared: $package. No driver installed; no boot settings changed."

@@ -3073,7 +3073,8 @@ int wmain(int argc, wchar_t** argv)
         OpenSidecar::Companion::CompanionSrp3072Client srpProvider;
         if (!srpProvider.ProviderAvailable())
         {
-            std::fwprintf(stderr, L"Pair-Setup cannot start: OpenSSL 3 x64 libcrypto-3-x64.dll is missing or lacks required BIGNUM exports beside this executable. No device request was sent.\n");
+            std::fwprintf(stderr, L"Pair-Setup cannot start: OpenSSL 3 %ls is missing or lacks required BIGNUM exports beside this executable. No device request was sent.\n",
+                OpenSidecar::Companion::OpenSslCryptoDll);
             return 2;
         }
     }

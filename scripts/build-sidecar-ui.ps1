@@ -1,14 +1,16 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('Debug', 'Release')][string]$Configuration = 'Release'
+    [ValidateSet('Debug', 'Release')][string]$Configuration = 'Release',
+    [ValidateSet('x64', 'ARM64')][string]$Platform
 )
 $ErrorActionPreference = 'Stop'
-$root = Split-Path $PSScriptRoot -Parent
-$outputDirectory = Join-Path $root "build\x64\$Configuration"
-$intermediateDirectory = Join-Path $root "build\obj\OpenSidecarUi\$Configuration"
-
 . (Join-Path $PSScriptRoot 'resolve-windows-build-toolchain.ps1')
-$toolchain = Resolve-OpenSidecarWindowsBuildToolchain
+$Platform = Get-OpenSidecarPlatform -Platform $Platform
+$root = Split-Path $PSScriptRoot -Parent
+$outputDirectory = Join-Path $root "build\$Platform\$Configuration"
+$intermediateDirectory = Join-Path $root "build\obj\OpenSidecarUi\$Platform\$Configuration"
+
+$toolchain = Resolve-OpenSidecarWindowsBuildToolchain -Platform $Platform
 $msbuild = $toolchain.MSBuildPath
 $project = Join-Path $root 'ui\OpenSidecarUi.vcxproj'
 
@@ -16,7 +18,7 @@ $msbuildArgs = @(
     $project,
     '/t:Rebuild',
     "/p:Configuration=$Configuration",
-    '/p:Platform=x64',
+    "/p:Platform=$Platform",
     "/p:PlatformToolset=$($toolchain.PlatformToolset)",
     "/p:WindowsTargetPlatformVersion=$($toolchain.WindowsTargetPlatformVersion)",
     "/p:OutDir=$outputDirectory\",

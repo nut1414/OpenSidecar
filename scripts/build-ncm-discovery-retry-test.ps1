@@ -1,12 +1,13 @@
 [CmdletBinding()]
-param()
+param([ValidateSet('x64', 'ARM64')][string]$Platform)
 
 $ErrorActionPreference = 'Stop'
-$root = Split-Path $PSScriptRoot -Parent
 . (Join-Path $PSScriptRoot 'resolve-windows-build-toolchain.ps1')
-$toolchain = Resolve-OpenSidecarWindowsBuildToolchain
+$Platform = Get-OpenSidecarPlatform -Platform $Platform
+$root = Split-Path $PSScriptRoot -Parent
+$toolchain = Resolve-OpenSidecarWindowsBuildToolchain -Platform $Platform
 $project = Join-Path $root 'src\OpenSidecarEncoder\OpenSidecarNcmDiscoveryRetryTest.vcxproj'
-$arguments = @($project, '/t:Rebuild', '/p:Configuration=Release', '/p:Platform=x64',
+$arguments = @($project, '/t:Rebuild', '/p:Configuration=Release', "/p:Platform=$Platform",
     "/p:PlatformToolset=$($toolchain.PlatformToolset)",
     "/p:WindowsTargetPlatformVersion=$($toolchain.WindowsTargetPlatformVersion)")
 if ($toolchain.ForceImportAfterCppTargets) {
@@ -15,7 +16,7 @@ if ($toolchain.ForceImportAfterCppTargets) {
 $arguments += @('/nologo', '/verbosity:minimal')
 & $toolchain.MSBuildPath @arguments
 if ($LASTEXITCODE -ne 0) { throw "NCM discovery regression build failed ($LASTEXITCODE)" }
-$test = Join-Path $root 'build\x64\Release\OpenSidecarNcmDiscoveryRetryTest.exe'
+$test = Join-Path $root "build\$Platform\Release\OpenSidecarNcmDiscoveryRetryTest.exe"
 & $test
 if ($LASTEXITCODE -ne 0) { throw "NCM discovery retry regression failed ($LASTEXITCODE)" }
 Write-Output "Verified: $test"

@@ -4,14 +4,18 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('Release', 'Debug')][string]$Configuration = 'Release'
+    [ValidateSet('Release', 'Debug')][string]$Configuration = 'Release',
+    [ValidateSet('x64', 'ARM64')][string]$Platform
 )
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'resolve-windows-build-toolchain.ps1')
+$Platform = Get-OpenSidecarPlatform -Platform $Platform
 $root = Split-Path $PSScriptRoot -Parent
 $proj = Join-Path $root 'src\OpenSidecarEncoder\OpenSidecarEncoderTest.vcxproj'
-$msbuild = 'C:\Program Files\Microsoft Visual Studio\18\Community\MSBuild\Current\Bin\amd64\MSBuild.exe'
-if (-not (Test-Path $msbuild)) { throw "MSBuild not found at $msbuild" }
-& $msbuild $proj /t:Rebuild /p:Configuration=$Configuration /p:Platform=x64 /nologo /verbosity:minimal
+$toolchain = Resolve-OpenSidecarWindowsBuildToolchain -Platform $Platform
+& $toolchain.MSBuildPath $proj /t:Rebuild "/p:Configuration=$Configuration" "/p:Platform=$Platform" `
+    "/p:PlatformToolset=$($toolchain.PlatformToolset)" `
+    "/p:WindowsTargetPlatformVersion=$($toolchain.WindowsTargetPlatformVersion)" /nologo /verbosity:minimal
 if ($LASTEXITCODE -ne 0) { throw "Build failed ($LASTEXITCODE)" }
-$exe = Join-Path $root "build\x64\$Configuration\OpenSidecarEncoderTest.exe"
+$exe = Join-Path $root "build\$Platform\$Configuration\OpenSidecarEncoderTest.exe"
 Write-Output "Built: $exe"

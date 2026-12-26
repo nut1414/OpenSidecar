@@ -25,7 +25,7 @@ $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\common.ps1"
 Assert-Administrator
 
-if (!$PackagePath) { $PackagePath = Join-Path $RepoRoot "build\package\$Configuration" }
+if (!$PackagePath) { $PackagePath = Join-Path (Get-OpenSidecarPackageRoot $RepoRoot) "package\$Configuration" }
 $PackagePath = (Resolve-Path $PackagePath).Path
 $inf = Join-Path $PackagePath 'OpenSidecarDriver.inf'
 $cat = Join-Path $PackagePath 'OpenSidecarDriver.cat'
@@ -37,6 +37,7 @@ foreach ($file in $inf, $cat, $cer, $ctlSource, (Join-Path $PackagePath 'OpenSid
 
 Write-Output "== OpenSidecar install from $PackagePath"
 
+Assert-OpenSidecarDriverPlatform -PackagePath $PackagePath
 $infContents = Get-Content -LiteralPath $inf -Raw
 if ($infContents -match '\$UMDFVERSION\$|\$UMDFCOINSTALLERVERSION\$') {
     throw 'The display INF contains unresolved UMDF version placeholders. Rebuild the package before installation.'

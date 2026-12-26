@@ -166,7 +166,7 @@ function Get-DriverPackageProvenance {
 
     if ($publishedInfHash) {
         $repository = Join-Path $env:windir 'System32\DriverStore\FileRepository'
-        foreach ($directory in Get-ChildItem -LiteralPath $repository -Directory -Filter 'opensidecardriver.inf_amd64_*' -ErrorAction SilentlyContinue) {
+        foreach ($directory in Get-ChildItem -LiteralPath $repository -Directory -Filter 'opensidecardriver.inf_*' -ErrorAction SilentlyContinue) {
             $candidateInf = Join-Path $directory.FullName 'opensidecardriver.inf'
             if (-not (Test-Path -LiteralPath $candidateInf)) { continue }
             try {

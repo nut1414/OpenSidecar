@@ -67,12 +67,17 @@ exits 0 on success.
 
 ## Using the panel
 
-* **Profile** controls the next connection. The default target is 30 FPS. Select
-  GDI for desktop capture with NVENC, MFT for the built-in encoder, or GPU for
-  Desktop Duplication with NVENC. GPU selects the iPad's negotiated desktop size
-  and suggests 36 Mbps at 30 FPS or 40 Mbps at 50 or 60 FPS. You can override
-  the bitrate. Changing to a scaled resolution or test source switches GPU back
-  to GDI. A 60 FPS target is experimental.
+* **Profile** controls the next connection. On x64, select GDI for desktop
+  capture with NVENC, MFT for the built-in encoder, or GPU for Desktop
+  Duplication with NVENC. GPU selects the iPad's negotiated desktop size and
+  suggests 36 Mbps at 30 FPS or 40 Mbps at 50 or 60 FPS. You can override the
+  bitrate. Changing to a scaled resolution or test source switches GPU back to
+  GDI. A 60 FPS target is experimental.
+* On ARM64, including the Snapdragon Surface Pro 12, the default profile is
+  1440x1080 at 30 FPS, 12 Mbps, with Fit. It uses FFmpeg software libx264 and
+  saves `avc-encoder-kind.txt` as `ffmpeg` and `avc-capture-kind.txt` as `cpu`.
+  The NVENC/GPU choice is unavailable. MFT remains selectable for experiments.
+  Older saved NVENC GPU profiles load through FFmpeg software capture on ARM64.
 * **All settings > Input** changes live on the updated USB runner. Select
   Desk (keyboard, mouse and trackpad), Draw (keyboard, Pencil and touch), All
   or Off. Change any option independently. Each selection is saved in

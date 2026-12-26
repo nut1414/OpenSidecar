@@ -3,8 +3,9 @@
 [CmdletBinding()]
 param()
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'windows-platform.ps1')
 $repoRoot = Split-Path $PSScriptRoot -Parent
-$ctl = Join-Path $repoRoot 'build\usb-diagnostic-package\OpenSidecarUsbCtl.exe'
+$ctl = Join-Path (Get-OpenSidecarPackageRoot $repoRoot) 'usb-diagnostic-package\OpenSidecarUsbCtl.exe'
 
 function Read-DriverPhase {
     $previousPreference = $ErrorActionPreference

@@ -5,11 +5,12 @@ param([ValidateRange(0,65535)][int]$RdLinkPort=0,
       [switch]$DiscoverEndpoint,
       [ValidateRange(5,30)][int]$Seconds=20)
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'windows-platform.ps1')
 if (($DiscoverEndpoint -and $RdLinkPort -ne 0) -or (!$DiscoverEndpoint -and $RdLinkPort -eq 0)) {
     throw 'Choose -DiscoverEndpoint or an explicit -RdLinkPort, never both.'
 }
 $root = Split-Path $PSScriptRoot -Parent
-$probe = Join-Path $root 'build\usb-trigger\Release\OpenSidecarNativeProbe.exe'
+$probe = Join-Path (Get-OpenSidecarPackageRoot $root) 'usb-trigger\Release\OpenSidecarNativeProbe.exe'
 if (-not (Test-Path -LiteralPath $probe -PathType Leaf)) {
     throw 'Build the isolated USB probe with scripts/build-native-probe.ps1 -UsbTriggerBuild first.'
 }

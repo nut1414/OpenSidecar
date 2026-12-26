@@ -11,6 +11,8 @@ param(
     [ValidateRange(30,240)][int]$TimeoutSeconds=120
 )
 $ErrorActionPreference='Stop'
+. (Join-Path $PSScriptRoot 'windows-platform.ps1')
+$platform = Get-OpenSidecarPlatform
 $repo=Split-Path $PSScriptRoot -Parent
 $dir=Join-Path $repo 'artifacts/native-driver-start-diagnostics'
 $null=New-Item -ItemType Directory -Path $dir -Force
@@ -19,7 +21,7 @@ $reportPath=$base+'-launcher.json'
 $startedUtc=[DateTime]::UtcNow.ToString('o')
 $stage='host_hash'
 try {
-$exe=Join-Path $repo 'build/x64/Release/session-host-verify/OpenSidecarSessionHost.exe'
+$exe=Join-Path $repo "build/$platform/Release/session-host-verify/OpenSidecarSessionHost.exe"
 if((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash -cne $ExpectedHostSha256.ToUpperInvariant()){
     throw 'Session host differs from the expected build.'
 }

@@ -1,3 +1,5 @@
+. (Join-Path $PSScriptRoot 'windows-platform.ps1')
+
 # Shared helpers for the OpenSidecar scripts. Dot-source this file: . "$PSScriptRoot\common.ps1"
 
 $script:RepoRoot = Split-Path $PSScriptRoot -Parent
@@ -37,8 +39,8 @@ function Find-Ctl {
     $candidates = @()
     if ($PackagePath) { $candidates += Join-Path $PackagePath 'OpenSidecarCtl.exe' }
     $candidates += $InstalledCtl
-    $candidates += Join-Path $RepoRoot 'build\package\Release\OpenSidecarCtl.exe'
-    $candidates += Join-Path $RepoRoot 'build\package\Debug\OpenSidecarCtl.exe'
+    $candidates += Join-Path (Get-OpenSidecarPackageRoot $RepoRoot) 'package\Release\OpenSidecarCtl.exe'
+    $candidates += Join-Path (Get-OpenSidecarPackageRoot $RepoRoot) 'package\Debug\OpenSidecarCtl.exe'
     foreach ($candidate in $candidates) { if (Test-Path $candidate) { return $candidate } }
     throw 'OpenSidecarCtl.exe not found. Build first (scripts\build.ps1) or pass -PackagePath.'
 }

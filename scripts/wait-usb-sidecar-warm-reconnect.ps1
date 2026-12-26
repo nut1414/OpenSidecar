@@ -5,6 +5,7 @@ param([ValidateRange(30,600)][int]$WaitSeconds=300,
       [ValidateRange(5,30)][int]$ProbeSeconds=30,
       [string]$LogDirectory='')
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'windows-platform.ps1')
 $PSNativeCommandUseErrorActionPreference = $false
 $root = Split-Path $PSScriptRoot -Parent
 . (Join-Path $PSScriptRoot 'sidecar-capture-log.ps1')
@@ -17,7 +18,7 @@ function Get-ConnectedIPadParent {
     })
 }
 try {
-    $probe = Join-Path $root 'build\usb-trigger\Release\OpenSidecarNativeProbe.exe'
+    $probe = Join-Path (Get-OpenSidecarPackageRoot $root) 'usb-trigger\Release\OpenSidecarNativeProbe.exe'
     if (!(Test-Path -LiteralPath $probe -PathType Leaf)) { throw 'Probe binary missing.' }
     Write-SidecarCaptureStatus $captureLog (@{event='experiment';kind='warm_receiver_host_change';cold_start_proven=$false;video_sent=$false} | ConvertTo-Json -Compress)
     if (@(Get-ConnectedIPadParent).Count -ne 0) { throw 'Start with iPad disconnected from Windows USB.' }

@@ -298,11 +298,21 @@ ProbeSettings ProbeSettings::Load(const std::wstring& repoRoot) {
             settings.bitrateMbps = static_cast<int>(value / 1'000'000);
         }
     }
-    if (ReadTextFileUtf8(JoinPath(artifactDirectory, L"avc-capture-kind.txt"), &text) &&
-        TrimAsciiWhitespace(text) == "gpu") {
+    const bool gpuCapture =
+        ReadTextFileUtf8(JoinPath(artifactDirectory, L"avc-capture-kind.txt"), &text) &&
+        LowerAscii(TrimAsciiWhitespace(text)) == "gpu";
+    if (gpuCapture) {
+#if defined(_M_ARM64)
+        // Older GPU profiles used Desktop Duplication and NVENC. Keep their
+        // source and remaining profile choices, but run the capture through
+        // the software FFmpeg path on ARM64.
+        settings.encoder = Encoder::Ffmpeg;
+        settings.source = Source::Desktop;
+#else
         settings.encoder = Encoder::Gpu;
         settings.source = Source::Desktop;
         settings.resolution = Resolution::Answer;
+#endif
     }
     return settings;
 }
@@ -332,9 +342,15 @@ bool ProbeSettings::Save(const std::wstring& repoRoot, std::wstring* error) cons
     }
 
     const std::wstring encoderPath = JoinPath(artifactDirectory, L"avc-encoder-kind.txt");
+#if defined(_M_ARM64)
+    const char* encoderValue = encoder == Encoder::Builtin ? "builtin\n" : "ffmpeg\n";
+    constexpr const char* captureValue = "cpu\n";
+#else
     const char* encoderValue = encoder != Encoder::Builtin ? "nvenc\n" : "builtin\n";
-    if (!WriteTextFileUtf8(JoinPath(artifactDirectory, L"avc-capture-kind.txt"),
-            encoder == Encoder::Gpu ? "gpu\n" : "cpu\n") || !WriteTextFileUtf8(encoderPath, encoderValue)) {
+    const char* captureValue = encoder == Encoder::Gpu ? "gpu\n" : "cpu\n";
+#endif
+    if (!WriteTextFileUtf8(JoinPath(artifactDirectory, L"avc-capture-kind.txt"), captureValue) ||
+        !WriteTextFileUtf8(encoderPath, encoderValue)) {
         if (error != nullptr) {
             *error = L"Could not write the encoder setting.";
         }

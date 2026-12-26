@@ -3,8 +3,9 @@
 [CmdletBinding()]
 param([ref]$ModeRequested, [string]$ExpectedInstance, [string]$ExpectedInf)
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'windows-platform.ps1')
 $repoRoot = Split-Path $PSScriptRoot -Parent
-$ctl = Join-Path $repoRoot 'build\usb-diagnostic-package\OpenSidecarUsbCtl.exe'
+$ctl = Join-Path (Get-OpenSidecarPackageRoot $repoRoot) 'usb-diagnostic-package\OpenSidecarUsbCtl.exe'
 . (Join-Path $PSScriptRoot 'usb-package-validation.ps1')
 Test-UsbDiagnosticPackage -RepoRoot $repoRoot | Out-Null
 $targets = @(Get-PnpDevice -PresentOnly | Where-Object {

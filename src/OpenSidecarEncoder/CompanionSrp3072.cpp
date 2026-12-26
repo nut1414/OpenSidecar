@@ -67,7 +67,7 @@ struct OpenSslApi final {
         if (length == 0 || length >= exePath.size()) return;
 
         const auto dllPath = std::filesystem::path(exePath.data()).parent_path()
-            / L"libcrypto-3-x64.dll";
+            / OpenSslCryptoDll;
         module = LoadLibraryExW(dllPath.c_str(), nullptr,
             LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
         if (!module) return;

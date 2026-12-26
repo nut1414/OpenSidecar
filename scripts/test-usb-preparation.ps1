@@ -5,9 +5,9 @@ $repoRoot = Split-Path $PSScriptRoot -Parent
 . (Join-Path $PSScriptRoot 'usb-package-validation.ps1')
 Test-UsbDiagnosticPackage -RepoRoot $repoRoot | Out-Null
 $fixtureRoot = Join-Path $repoRoot ('artifacts/usb-debug/preparation-check-' + [Guid]::NewGuid().ToString('N'))
-$fixturePackage = Join-Path $fixtureRoot 'build/usb-diagnostic-package'
+$fixturePackage = Join-Path (Get-OpenSidecarPackageRoot $fixtureRoot) 'usb-diagnostic-package'
 New-Item -ItemType Directory -Force $fixturePackage | Out-Null
-$originalPackage = Join-Path $repoRoot 'build/usb-diagnostic-package'
+$originalPackage = Join-Path (Get-OpenSidecarPackageRoot $repoRoot) 'usb-diagnostic-package'
 $manifest = Get-Content -LiteralPath (Join-Path $originalPackage 'manifest.json') -Raw | ConvertFrom-Json
 foreach ($property in $manifest.Hashes.PSObject.Properties) {
     Copy-Item -LiteralPath (Join-Path $originalPackage $property.Name) -Destination $fixturePackage

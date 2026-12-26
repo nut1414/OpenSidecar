@@ -7,6 +7,7 @@ $repoRoot = Split-Path $PSScriptRoot -Parent
 . (Join-Path $PSScriptRoot 'usb-package-validation.ps1')
 . (Join-Path $PSScriptRoot 'readonly-pnp-inventory.ps1')
 $report = [ordered]@{Version=1;TimeUtc=[DateTime]::UtcNow.ToString('o');NativeSessionVerified=$false;VideoVerified=$false}
+$report.Platform = Get-OpenSidecarPlatform
 $blockers = [Collections.Generic.List[string]]::new()
 try {
     $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
@@ -31,10 +32,10 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Python check failed' }
     $report.Python = $runtime | ConvertFrom-Json
     $report.PythonReady = ($report.Python.major -eq 3 -and $report.Python.minor -ge 10 -and $report.Python.bits -eq 64)
-    if (!$report.PythonReady) { throw 'Python x64 >=3.10 required' }
+    if (!$report.PythonReady) { throw '64-bit Python >=3.10 required' }
 } catch {
     $report.PythonErrorType = $_.Exception.GetType().Name
-    $blockers.Add('Python x64 >=3.10 unavailable')
+    $blockers.Add('64-bit Python >=3.10 unavailable')
 }
 $report.OfflineTests = 'not_run'
 if ($RunOfflineTests -and $report.PythonReady) {
@@ -186,7 +187,7 @@ try {
     }
     $report.DiagnosticInterfaceReady = $null
     if ($service -eq 'OpenSidecarUsbDriver') {
-        $ctl = Join-Path $repoRoot 'build/usb-diagnostic-package/OpenSidecarUsbCtl.exe'
+        $ctl = Join-Path (Get-OpenSidecarPackageRoot $repoRoot) 'usb-diagnostic-package/OpenSidecarUsbCtl.exe'
         if (Test-Path -LiteralPath $ctl -PathType Leaf) {
             $null = @(& $ctl status 2>&1)
             $report.DiagnosticInterfaceExitCode = $LASTEXITCODE

@@ -2,11 +2,13 @@
 #include <iostream>
 #include <iterator>
 #include <stdexcept>
+#include <string_view>
 #include <vector>
 #include "ConfigPlan.h"
 #include "NcmPlan.h"
 #include "BulkPlan.h"
 #include "Mode3Policy.h"
+#include "SyntheticConfigFixtures.h"
 using namespace opensidecar::usb;
 using Bytes = std::vector<uint8_t>;
 static size_t tests = 0;
@@ -31,23 +33,31 @@ int main(int argc, char** argv) {
         Check(!CanConfigure5(Phase::AwaitingEnumeration), "Config5 rejects pending enumeration");
         Check(!CanConfigure5(Phase::Configured), "Config5 rejects duplicate selection");
         Check(!CanConfigure5(Phase::RecoveryRequired), "Config5 rejects recovery-required device");
-        if (argc != 3) throw std::runtime_error("Expected mode-3 and initial-mode capture paths");
+        const bool synthetic = argc == 2 && std::string_view(argv[1]) == "--synthetic";
+        if (!synthetic && argc != 3)
+            throw std::runtime_error("Expected --synthetic or mode-3 and initial-mode capture paths");
         ConfigPlan plan{};
         Check(!ParseConfig5(nullptr, 0, plan), "Null must fail");
-        Bytes capture = Load(argv[1]), config;
-        for (size_t pos = 0; pos + 2 <= capture.size();) {
-            const size_t len = capture[pos];
-            Check(len >= 2 && len <= capture.size() - pos, "Fixture descriptor boundary");
-            if (capture[pos + 1] == 2) {
-                Check(len >= 9, "Fixture config header");
-                const size_t total = Le16(capture.data() + pos + 2);
-                Check(total >= 9 && total <= capture.size() - pos, "Fixture config total");
-                if (capture[pos + 5] == 5) config.assign(capture.begin() + pos, capture.begin() + pos + total);
-                pos += total;
-            } else pos += len;
+        Bytes capture, config;
+        if (synthetic) {
+            config.assign(std::begin(test::kSyntheticConfig5), std::end(test::kSyntheticConfig5));
+        } else {
+            capture = Load(argv[1]);
+            for (size_t pos = 0; pos + 2 <= capture.size();) {
+                const size_t len = capture[pos];
+                Check(len >= 2 && len <= capture.size() - pos, "Fixture descriptor boundary");
+                if (capture[pos + 1] == 2) {
+                    Check(len >= 9, "Fixture config header");
+                    const size_t total = Le16(capture.data() + pos + 2);
+                    Check(total >= 9 && total <= capture.size() - pos, "Fixture config total");
+                    if (capture[pos + 5] == 5)
+                        config.assign(capture.begin() + pos, capture.begin() + pos + total);
+                    pos += total;
+                } else pos += len;
+            }
         }
         Check(!config.empty(), "Mode-3 fixture needs config 5");
-        Check(ParseConfig5(config.data(), config.size(), plan), "Actual config 5 must pass");
+        Check(ParseConfig5(config.data(), config.size(), plan), "Config 5 fixture must pass");
         Check(plan.alternate[3] == 1 && plan.alternate[5] == 1, "Both NCM data alternate settings");
         Check(plan.alternate[1] == 0, "usbmux alternate zero");
         for (size_t pair = 0; pair < 3; ++pair) {
@@ -60,7 +70,7 @@ int main(int argc, char** argv) {
             Check(config[offset + 2] == (f == 0 ? 3 : 5) && config[offset + 3] == 0 &&
                 config[offset + 4] == 0, "Both inactive NCM data settings have no endpoints");
             Check(plan.ncmCapabilities[f] == 0x3b && plan.maxSegment[f] == 16014,
-                "Measured NCM descriptor capabilities and segment size");
+                "NCM fixture capabilities and segment size");
         }
         for (size_t size = 0; size < config.size(); ++size)
             Check(!ParseConfig5(config.data(), size, plan), "Every truncation must fail");
@@ -130,7 +140,12 @@ int main(int argc, char** argv) {
         bad[2] = static_cast<uint8_t>(bad.size() & 255);
         bad[3] = static_cast<uint8_t>(bad.size() >> 8);
         Check(!ParseConfig5(bad.data(), bad.size(), plan), "Endpoint count must not wrap");
-        capture = Load(argv[2]);
+        if (synthetic) {
+            capture.assign(std::begin(test::kSyntheticInitialConfig1),
+                std::end(test::kSyntheticInitialConfig1));
+        } else {
+            capture = Load(argv[2]);
+        }
         for (size_t pos = 0; pos + 2 <= capture.size();) {
             const size_t len = capture[pos];
             Check(len >= 2 && len <= capture.size() - pos, "Initial fixture descriptor boundary");
@@ -200,7 +215,10 @@ int main(int argc, char** argv) {
         Check(!ValidateBulk(true, 1, 0, 512, 3000, 16, 535), "Short IN output buffer rejected");
         Check(!ValidateBulk(true, 1, 0, 512, 3000, 17, 536), "Trailing IN input rejected");
         Check(!ValidateBulk(false, 1, 1, 512, 3000, 528, 25), "OUT output size checked");
-        std::cout << "PASS " << tests << " checks against captured descriptors, NCM/bulk setup and malformed variants\n";
+        std::cout << "PASS " << tests << " checks against "
+                  << (synthetic ? "synthetic config-5 and initial config-1 descriptor vectors"
+                                : "captured descriptors")
+                  << ", NCM/bulk setup and malformed variants\n";
         return 0;
     } catch (const std::exception& error) {
         std::cerr << "FAIL: " << error.what() << '\n';

@@ -159,6 +159,10 @@ function ConvertFrom-OpenSidecarNcmInterfaceInventory {
         $null -ne $found['MI_05'].ProblemCode -and $found['MI_05'].ProblemCode -eq 0)
     [pscustomobject]@{
         State='enumerated_read_only'
+        Scope='unverified'
+        ParentCorrelationComplete=$false
+        EnumerationCompletenessVerified=$false
+        NcmNegotiationVerified=$false
         PresentInterfaceCount=@($interfaces | Where-Object Present).Count
         DuplicateNodeCount=(@($interfaces | Measure-Object -Property DuplicateNodeCount -Sum).Sum)
         Function2ControlAndDataPresent=($found.ContainsKey('MI_02') -and $found.ContainsKey('MI_03'))

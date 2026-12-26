@@ -2,8 +2,10 @@
 [CmdletBinding()]
 param([ValidateRange(1,10)][int]$PatternSeconds = 2, [ValidateRange(1,30)][int]$Fps = 10)
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'windows-platform.ps1')
+$platform = Get-OpenSidecarPlatform
 $repoRoot = Split-Path $PSScriptRoot -Parent
-$binary = Join-Path $repoRoot 'build\x64\Release\OpenSidecarLiveAvcTest.exe'
+$binary = Join-Path $repoRoot "build\$platform\Release\OpenSidecarLiveAvcTest.exe"
 if (-not (Test-Path -LiteralPath $binary -PathType Leaf)) { throw 'Run scripts/build-live-avc.ps1 first.' }
 $checks = @(
     '--usb-concurrent-media-self-test',

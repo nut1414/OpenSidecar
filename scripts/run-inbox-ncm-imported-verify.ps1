@@ -15,8 +15,10 @@ param(
     [ValidateRange(10,180)][int]$TimeoutSeconds=90
 )
 $ErrorActionPreference='Stop'
+. (Join-Path $PSScriptRoot 'windows-platform.ps1')
+$platform = Get-OpenSidecarPlatform
 $repo=Split-Path $PSScriptRoot -Parent
-if(!$SessionHostPath){$SessionHostPath=Join-Path $repo 'build/x64/Release/session-host-verify/OpenSidecarSessionHost.exe'}
+if(!$SessionHostPath){$SessionHostPath=Join-Path $repo "build/$platform/Release/session-host-verify/OpenSidecarSessionHost.exe"}
 function Resolve-InputFile([string]$Path){
     $file=Get-Item -LiteralPath $Path -ErrorAction Stop
     if($file.PSIsContainer -or $file.FullName.Contains('"')){throw 'Expected an ordinary input file.'}

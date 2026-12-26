@@ -4,8 +4,13 @@
 param([switch]$NoFiller, [switch]$Clarity, [switch]$FreshPair, [switch]$PhysicalDpi, [switch]$Cursor, [switch]$Gpu, [ValidateSet('30','50','60')][string]$GpuFps = '30')
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'windows-platform.ps1')
 $repoRoot = Split-Path $PSScriptRoot -Parent
 Set-Location $repoRoot
+$platform = Get-OpenSidecarPlatform
+$packageRoot = Get-OpenSidecarPackageRoot $repoRoot $platform
+$arm64 = $platform -eq 'ARM64'
+if ($arm64 -and $Gpu) { throw 'The GPU profile needs NVIDIA NVENC. Use the default ARM64 software profile.' }
 
 $builds = @{
     NoFiller = 'usb-nofiller'
@@ -49,21 +54,21 @@ $savedProfile = $selected.Count -eq 0 -and (Test-Path -LiteralPath $captureFile 
 if ($savedProfile) {
     $capture = (Get-Content -LiteralPath $captureFile -Raw).Trim()
     if ($capture -notin 'cpu','gpu') { throw 'Invalid capture profile.' }
-    $Gpu = $capture -eq 'gpu'
+    $Gpu = !$arm64 -and $capture -eq 'gpu'
     $env:OPENSIDECAR_AVC_SCALER = 'bicubic'
     $env:OPENSIDECAR_AVC_PRESET = 'p5'
     $env:OPENSIDECAR_STABLE_DESKTOP = '1'
 }
 if (!$Gpu -and $PSBoundParameters.ContainsKey('GpuFps')) { throw 'Use -GpuFps with GPU capture.' }
-$target = Join-Path $repoRoot 'build\usb-trigger\Release\OpenSidecarNativeProbe.exe'
-$gpuBuild = Join-Path $repoRoot 'build\usb-gpu\Release\OpenSidecarNativeProbe.exe'
-if ($savedProfile -and (Test-Path -LiteralPath $gpuBuild) -and
+$target = Join-Path $packageRoot 'usb-trigger\Release\OpenSidecarNativeProbe.exe'
+$gpuBuild = Join-Path $packageRoot 'usb-gpu\Release\OpenSidecarNativeProbe.exe'
+if (!$arm64 -and $savedProfile -and (Test-Path -LiteralPath $gpuBuild) -and
     (!(Test-Path -LiteralPath $target) -or
      (Get-Item -LiteralPath $gpuBuild).LastWriteTimeUtc -gt (Get-Item -LiteralPath $target).LastWriteTimeUtc)) {
     $selected = @('Gpu')
 }
-$nextBuild = Join-Path $repoRoot 'build\usb-next\Release\OpenSidecarNativeProbe.exe'
-if ($savedProfile -and (Test-Path -LiteralPath $nextBuild)) {
+$nextBuild = Join-Path $packageRoot 'usb-next\Release\OpenSidecarNativeProbe.exe'
+if (!$arm64 -and $savedProfile -and (Test-Path -LiteralPath $nextBuild)) {
     $current = if ($selected.Count) { $gpuBuild } else { $target }
     if (!(Test-Path -LiteralPath $current) -or
         (Get-Item -LiteralPath $nextBuild).LastWriteTimeUtc -gt (Get-Item -LiteralPath $current).LastWriteTimeUtc) {
@@ -77,7 +82,7 @@ if ($selected.Count -eq 1) {
         $env:OPENSIDECAR_AVC_PRESET = if ($Cursor -or $Gpu) { 'p5' } elseif ($NoFiller) { 'p1' } else { 'p4' }
         $env:OPENSIDECAR_STABLE_DESKTOP = if ($PhysicalDpi -or $Cursor -or $Gpu) { '1' } else { '0' }
     }
-    $candidate = Join-Path $repoRoot "build\$build\Release\OpenSidecarNativeProbe.exe"
+    $candidate = Join-Path $packageRoot "$build\Release\OpenSidecarNativeProbe.exe"
     New-Item -ItemType Directory -Force (Split-Path $target) | Out-Null
     $expected = (Get-FileHash -LiteralPath $candidate -Algorithm SHA256).Hash
     if (!(Test-Path -LiteralPath $target) -or
@@ -190,7 +195,7 @@ if (Test-Path -LiteralPath $paceFile -PathType Leaf) {
 # Capture geometry: "answer" uses the SidecarCore answer, "native" streams the
 # captured monitor at 1:1 (announced as half-size points at scale 2).
 $geometryFile = Join-Path $debugDir 'avc-geometry-kind.txt'
-$geometryValue = 'answer'
+$geometryValue = if ($arm64) { '1440x1080' } else { 'answer' }
 if (Test-Path -LiteralPath $geometryFile -PathType Leaf) {
     $geometryValue = (Get-Content -LiteralPath $geometryFile -Raw).Trim()
 }
@@ -287,6 +292,15 @@ if (Test-Path -LiteralPath $rtcpFile -PathType Leaf) {
     }
 }
 
+# Snapdragon does not provide NVIDIA NVENC. Also migrate saved x64 profiles
+# when launching directly from Task Scheduler without opening the UI first.
+if ($arm64) {
+    if (!$env:OPENSIDECAR_AVC_ENCODER -or $env:OPENSIDECAR_AVC_ENCODER -in 'nvenc','ffmpeg-nvenc') {
+        $env:OPENSIDECAR_AVC_ENCODER = 'ffmpeg'
+    }
+    if (!$env:OPENSIDECAR_AVC_BITRATE) { $env:OPENSIDECAR_AVC_BITRATE = '12000000' }
+    if (!$env:OPENSIDECAR_AVC_FPS) { $env:OPENSIDECAR_AVC_FPS = '30' }
+}
 $env:OPENSIDECAR_GPU_CAPTURE = if ($Gpu) { '1' } else { '0' }
 if ($Gpu) {
     if ($savedProfile -and !$PSBoundParameters.ContainsKey('GpuFps') -and
@@ -307,6 +321,7 @@ if ($Gpu) {
 }
 try {
     Start-Transcript -LiteralPath $transcriptPath -Force | Out-Null
+    Assert-OpenSidecarBinaryPlatform -Path $target -Platform $platform
     Invoke-SidecarConnectionLoop -StopPath $stopPath -Publish {
         param($phase, $attempt)
         $status.Phase = $phase

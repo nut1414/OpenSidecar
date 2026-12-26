@@ -356,8 +356,17 @@ void RunLayoutTests() {
           "frame rate option hit target");
     Check(settings.HitTest(settings.fpsOptions[1].CenterX(), settings.fpsOptions[1].CenterY())
         == Action::Fps50, "50 FPS target");
+#if defined(_M_ARM64)
+    Check(settings.encoderOptions[2].IsEmpty(), "GPU option absent from settings layout");
+    bool settingsGpuHit = false;
+    for (int i = settings.overlayHitStart; i < settings.hitCount; ++i)
+        settingsGpuHit = settingsGpuHit ||
+            settings.hits[static_cast<size_t>(i)].action == Action::EncoderGpu;
+    Check(!settingsGpuHit, "GPU option has no settings hit target");
+#else
     Check(settings.HitTest(settings.encoderOptions[2].CenterX(), settings.encoderOptions[2].CenterY())
         == Action::EncoderGpu, "GPU target");
+#endif
     Check(settings.HitTest(settings.bitrateOptions[6].CenterX(), settings.bitrateOptions[6].CenterY())
         == Action::Bitrate40, "40 Mbps target");
     Check(settings.HitTest(
@@ -385,6 +394,17 @@ void RunLayoutTests() {
               base.mainEncoderOptions[1].CenterX(),
               base.mainEncoderOptions[1].CenterY()) == Action::EncoderBuiltin,
           "first-page encoder hit target");
+#if defined(_M_ARM64)
+    Check(base.mainEncoderOptions[2].IsEmpty(), "GPU option absent from first-page layout");
+    bool mainGpuHit = false;
+    for (int i = 0; i < base.hitCount; ++i)
+        mainGpuHit = mainGpuHit || base.hits[static_cast<size_t>(i)].action == Action::EncoderGpu;
+    Check(!mainGpuHit, "GPU option has no first-page hit target");
+#else
+    Check(base.HitTest(base.mainEncoderOptions[2].CenterX(),
+              base.mainEncoderOptions[2].CenterY()) == Action::EncoderGpu,
+          "first-page GPU hit target");
+#endif
     Check(settings.HitTest(settings.settingsDone.CenterX(), settings.settingsDone.CenterY()) ==
               Action::SettingsDone,
           "settings done hit target");
@@ -467,6 +487,51 @@ void RunSettingsTests() {
         static_cast<unsigned long>(GetCurrentProcessId()));
     const std::wstring root{rootBuffer};
     CreateDirectoryW(root.c_str(), nullptr);
+    const std::wstring directory = JoinPath(JoinPath(root, L"artifacts"), L"usb-debug");
+    const auto artifactFile = [&directory](const wchar_t* file) {
+        return JoinPath(directory, file);
+    };
+
+    ProbeSettings defaults;
+#if defined(_M_ARM64)
+    Check(defaults.resolution == ProbeSettings::Resolution::P1440x1080 &&
+        defaults.fps == 30 && defaults.bitrateMbps == 12 &&
+        defaults.fit == ProbeSettings::Fit::Fit, "ARM64 software preset defaults");
+#else
+    Check(defaults.resolution == ProbeSettings::Resolution::Native &&
+        defaults.fps == 30 && defaults.bitrateMbps == 12 &&
+        defaults.fit == ProbeSettings::Fit::Fit, "x64 video preset defaults");
+#endif
+    std::wstring error;
+    Check(defaults.Save(root, &error), "default video preset saved", WideToUtf8(error));
+    std::string savedCapture;
+    std::string savedEncoder;
+    Check(ReadTextFileUtf8(artifactFile(L"avc-capture-kind.txt"), &savedCapture),
+        "read saved capture file");
+    Check(ReadTextFileUtf8(artifactFile(L"avc-encoder-kind.txt"), &savedEncoder),
+        "read saved encoder file");
+    std::string savedGeometry;
+    std::string savedFps;
+    std::string savedBitrate;
+    std::string savedFit;
+    Check(ReadTextFileUtf8(artifactFile(L"avc-geometry-kind.txt"), &savedGeometry) &&
+          ReadTextFileUtf8(artifactFile(L"avc-fps-kind.txt"), &savedFps) &&
+          ReadTextFileUtf8(artifactFile(L"avc-bitrate-kind.txt"), &savedBitrate) &&
+          ReadTextFileUtf8(artifactFile(L"avc-fit-kind.txt"), &savedFit),
+        "read saved default video preset files");
+#if defined(_M_ARM64)
+    Check(savedCapture == "cpu\n" && savedEncoder == "ffmpeg\n",
+        "ARM64 default saves FFmpeg software and CPU capture");
+    Check(savedGeometry == "1440x1080\n" && savedFps == "30\n" &&
+          savedBitrate == "12000000\n" && savedFit == "fit\n",
+        "ARM64 default saves 1440x1080 at 30 FPS and 12 Mbps with fit");
+#else
+    Check(savedCapture == "cpu\n" && savedEncoder == "nvenc\n",
+        "x64 default keeps NVENC encoder and CPU capture");
+    Check(savedGeometry == "native\n" && savedFps == "30\n" &&
+          savedBitrate == "12000000\n" && savedFit == "fit\n",
+        "x64 default preset file values");
+#endif
 
     ProbeSettings saved;
     saved.encoder = ProbeSettings::Encoder::Builtin;
@@ -477,8 +542,13 @@ void RunSettingsTests() {
     saved.bitrateMbps = 16;
     saved.sidecarBar = true;
     saved.autoConnect = true;
-    std::wstring error;
     Check(saved.Save(root, &error), "settings save", WideToUtf8(error));
+    Check(ReadTextFileUtf8(artifactFile(L"avc-capture-kind.txt"), &savedCapture) &&
+          savedCapture == "cpu\n",
+        "MFT preset saves CPU capture");
+    Check(ReadTextFileUtf8(artifactFile(L"avc-encoder-kind.txt"), &savedEncoder) &&
+          savedEncoder == "builtin\n",
+        "MFT preset saves builtin encoder");
 
     const ProbeSettings loaded = ProbeSettings::Load(root);
     Check(loaded.encoder == ProbeSettings::Encoder::Builtin, "settings encoder round-trip");
@@ -503,7 +573,6 @@ void RunSettingsTests() {
     Check(custom.input.Encode() == saved.input.Encode() && SelectedInput(custom.input, 0) == -1 &&
         custom.fit == loaded.fit && custom.encoder == loaded.encoder, "custom input and unchanged video");
 
-    const std::wstring directory = JoinPath(JoinPath(root, L"artifacts"), L"usb-debug");
     OpenSidecarPaths paths;
     paths.artifactDirectory = directory;
     const auto lock = JoinPath(directory, L"session.lock");
@@ -517,8 +586,41 @@ void RunSettingsTests() {
     saved.bitrateMbps = 40;
     Check(saved.Save(root, nullptr), "GPU profile saved");
     auto gpu = ProbeSettings::Load(root);
+#if defined(_M_ARM64)
+    Check(gpu.encoder == ProbeSettings::Encoder::Ffmpeg && gpu.fps == 50 &&
+        gpu.bitrateMbps == 40, "GPU profile maps to software on ARM64");
+    Check(ReadTextFileUtf8(artifactFile(L"avc-capture-kind.txt"), &savedCapture) &&
+          savedCapture == "cpu\n" &&
+          ReadTextFileUtf8(artifactFile(L"avc-encoder-kind.txt"), &savedEncoder) &&
+          savedEncoder == "ffmpeg\n", "ARM64 saved profile files select software CPU capture");
+#else
     Check(gpu.encoder == ProbeSettings::Encoder::Gpu && gpu.fps == 50 &&
         gpu.bitrateMbps == 40, "GPU profile round trip");
+    Check(ReadTextFileUtf8(artifactFile(L"avc-capture-kind.txt"), &savedCapture) &&
+          savedCapture == "gpu\n" &&
+          ReadTextFileUtf8(artifactFile(L"avc-encoder-kind.txt"), &savedEncoder) &&
+          savedEncoder == "nvenc\n", "x64 saved GPU profile files select NVENC GPU capture");
+#endif
+
+    Check(WriteTextFileUtf8(artifactFile(L"avc-encoder-kind.txt"), "nvenc\n") &&
+          WriteTextFileUtf8(artifactFile(L"avc-capture-kind.txt"), "gpu\n") &&
+          WriteTextFileUtf8(artifactFile(L"avc-source-kind.txt"), "desktop\n") &&
+          WriteTextFileUtf8(artifactFile(L"avc-geometry-kind.txt"), "answer\n"),
+        "write legacy NVENC GPU profile files");
+    const ProbeSettings legacyGpu = ProbeSettings::Load(root);
+#if defined(_M_ARM64)
+    Check(legacyGpu.encoder == ProbeSettings::Encoder::Ffmpeg &&
+        legacyGpu.source == ProbeSettings::Source::Desktop &&
+        legacyGpu.resolution == ProbeSettings::Resolution::Answer &&
+        legacyGpu.fps == 50 && legacyGpu.bitrateMbps == 40,
+        "legacy NVENC GPU profile loads as software on ARM64");
+#else
+    Check(legacyGpu.encoder == ProbeSettings::Encoder::Gpu &&
+        legacyGpu.source == ProbeSettings::Source::Desktop &&
+        legacyGpu.resolution == ProbeSettings::Resolution::Answer &&
+        legacyGpu.fps == 50 && legacyGpu.bitrateMbps == 40,
+        "legacy NVENC GPU profile keeps x64 behavior");
+#endif
     LiveStats stats;
     stats.Host(R"({"avc_tick":true,"elapsed_ms":500,"aus":20,"octets":123,"skipped":4,"gap_max_ms":90})", 500);
     stats.Host(R"({"avc_tick":true,"elapsed_ms":2000,"aus":110,"octets":7500123,"skipped":1,"gap_max_ms":33})", 2000);

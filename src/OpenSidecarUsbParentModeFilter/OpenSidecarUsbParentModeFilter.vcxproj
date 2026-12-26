@@ -4,6 +4,10 @@
       <Configuration>Release</Configuration>
       <Platform>x64</Platform>
     </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|ARM64">
+      <Configuration>Release</Configuration>
+      <Platform>ARM64</Platform>
+    </ProjectConfiguration>
   </ItemGroup>
   <PropertyGroup Label="Globals">
     <ProjectGuid>{C24B8181-4E73-4B46-B050-01DC3BDBAF11}</ProjectGuid>
@@ -21,7 +25,7 @@
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
   <PropertyGroup>
-    <OutDir>$(MSBuildThisFileDirectory)..\..\build\usb-parent-mode-filter\</OutDir>
+    <OutDir>$(MSBuildThisFileDirectory)..\..\build\$(Platform)\usb-parent-mode-filter\</OutDir>
     <IntDir>$(OutDir)obj\</IntDir>
     <RunCodeAnalysis>true</RunCodeAnalysis>
     <SignMode>Off</SignMode>

@@ -14,9 +14,9 @@ CatalogFile=OpenSidecarUsbParentModeFilter.cat
 PnpLockdown=1
 
 [Manufacturer]
-%OpenSidecar%=OpenSidecarModels,NTamd64.10.0...22000
+%OpenSidecar%=OpenSidecarModels,NT$ARCH$.10.0...22000
 
-[OpenSidecarModels.NTamd64.10.0...22000]
+[OpenSidecarModels.NT$ARCH$.10.0...22000]
 %ModeFilter.DeviceDesc%=ModeFilter_Install,USB\VID_05AC&PID_12AB
 
 [ModeFilter_Install.NT]

@@ -5,6 +5,7 @@ param()
 
 # Read-only and sanitized: never emit device instance IDs or snapshot contents.
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'windows-platform.ps1')
 try {
     $presentDevices = @(Get-PnpDevice -PresentOnly)
     $ipads = @($presentDevices | Where-Object {
@@ -38,7 +39,7 @@ try {
         $devices[0].Service -eq 'OpenSidecarUsbDriver' -and
         $devices[0].Status -eq 'OK'
     $driverQuery = [ordered]@{ Attempted = $false; ExitCode = $null; Phase = $null; OperationStatus = $null; Ready = $false }
-    $ctl = Join-Path (Split-Path $PSScriptRoot -Parent) 'build\usb-diagnostic-package\OpenSidecarUsbCtl.exe'
+    $ctl = Join-Path (Get-OpenSidecarPackageRoot (Split-Path $PSScriptRoot -Parent)) 'usb-diagnostic-package\OpenSidecarUsbCtl.exe'
     if ($driverGatePassed -and (Test-Path -LiteralPath $ctl -PathType Leaf)) {
         # status is a GET_MODE query, never SET_MODE/configure/release.
         # Only the numeric state line is returned; suppress all raw tool output.

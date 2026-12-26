@@ -1106,7 +1106,11 @@ void App::RenderMetrics(const StatusSnapshot&) {
             palette_.textSecondary);
     }
     const wchar_t* labels[4] = {
+#if defined(_M_ARM64)
+        L"RESOLUTION", L"FRAME RATE", L"BITRATE (MBPS)", L"ENCODER"};
+#else
         L"RESOLUTION", L"FRAME RATE", L"BITRATE (MBPS)", L"CAPTURE  /  ENCODER"};
+#endif
     for (int i = 0; i < 4; ++i) {
         const std::size_t index = static_cast<std::size_t>(i);
         DrawCard(layout_.controlCards[index], 12.0f, false);
@@ -1150,12 +1154,18 @@ void App::RenderMetrics(const StatusSnapshot&) {
     DrawSegment(layout_.mainBitrateOptions[6], Action::Bitrate40, L"40",
         settings_.bitrateMbps == 40);
 
+#if defined(_M_ARM64)
+    DrawSegment(layout_.mainEncoderOptions[0], Action::EncoderFfmpeg, L"CPU",
+#else
     DrawSegment(layout_.mainEncoderOptions[0], Action::EncoderFfmpeg, L"GDI",
+#endif
         settings_.encoder == ProbeSettings::Encoder::Ffmpeg);
     DrawSegment(layout_.mainEncoderOptions[1], Action::EncoderBuiltin, L"MFT",
         settings_.encoder == ProbeSettings::Encoder::Builtin);
+#if !defined(_M_ARM64)
     DrawSegment(layout_.mainEncoderOptions[2], Action::EncoderGpu, L"GPU",
         settings_.encoder == ProbeSettings::Encoder::Gpu);
+#endif
 }
 
 void App::RenderFooter(const StatusSnapshot& snapshot) {
@@ -1263,12 +1273,18 @@ void App::RenderVideoSettings() {
         renderer_.StrokeRoundedRect(control, 10.0f, palette_.cardBorder, 1.0f);
     }
 
+#if defined(_M_ARM64)
+    DrawSegment(layout_.encoderOptions[0], Action::EncoderFfmpeg, L"Software",
+#else
     DrawSegment(layout_.encoderOptions[0], Action::EncoderFfmpeg, L"GDI",
+#endif
         settings_.encoder == ProbeSettings::Encoder::Ffmpeg);
     DrawSegment(layout_.encoderOptions[1], Action::EncoderBuiltin, L"MFT",
         settings_.encoder == ProbeSettings::Encoder::Builtin);
+#if !defined(_M_ARM64)
     DrawSegment(layout_.encoderOptions[2], Action::EncoderGpu, L"GPU",
         settings_.encoder == ProbeSettings::Encoder::Gpu);
+#endif
     DrawSegment(
         layout_.sourceOptions[0], Action::SourceDesktop, L"Desktop",
         settings_.source == ProbeSettings::Source::Desktop);
@@ -1393,7 +1409,11 @@ void App::RenderSettings() {
         appearanceOpen_ ? L"Choose how much of the desktop shows through." :
         connectionOpen_ ? L"Choose when OpenSidecar starts and connects." :
         inputsOpen_ ? L"Mix controls freely. Input changes apply during a connection."
+#if defined(_M_ARM64)
+                    : L"FFmpeg software is recommended. MFT is experimental.",
+#else
                     : L"Video changes apply to the next connection.",
+#endif
         11.5f, DWRITE_FONT_WEIGHT_NORMAL,
         layout_.settingsSubtitle, palette_.textSecondary, TextHAlign::Leading,
         TextVAlign::Center);
@@ -1900,12 +1920,17 @@ bool App::ActionEnabled(Action action) const {
     case Action::AutoConnect:
     case Action::CloseWindow:
         return true;
+    case Action::EncoderGpu:
+#if defined(_M_ARM64)
+        return false;
+#else
+        return true;
+#endif
     case Action::MotionTest:
     case Action::OpenLogs:
     case Action::Settings:
     case Action::SettingsDone:
     case Action::EncoderFfmpeg:
-    case Action::EncoderGpu:
     case Action::EncoderBuiltin:
     case Action::SourceDesktop:
     case Action::SourceTestsrc:
@@ -2055,8 +2080,12 @@ void App::HandleAction(Action action) {
         SetEncoder(ProbeSettings::Encoder::Ffmpeg);
         break;
     case Action::EncoderGpu:
+#if defined(_M_ARM64)
+        break;
+#else
         SetEncoder(ProbeSettings::Encoder::Gpu);
         break;
+#endif
     case Action::EncoderBuiltin:
         SetEncoder(ProbeSettings::Encoder::Builtin);
         break;
@@ -2130,6 +2159,11 @@ void App::HandleAction(Action action) {
 }
 
 void App::SetEncoder(ProbeSettings::Encoder encoder) {
+#if defined(_M_ARM64)
+    if (encoder == ProbeSettings::Encoder::Gpu) {
+        encoder = ProbeSettings::Encoder::Ffmpeg;
+    }
+#endif
     settings_.encoder = encoder;
     if (encoder == ProbeSettings::Encoder::Gpu) {
         settings_.source = ProbeSettings::Source::Desktop;

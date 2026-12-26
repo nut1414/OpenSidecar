@@ -1,30 +1,21 @@
 [CmdletBinding()]
 param(
     [string]$OpenSslCryptoDll,
-    [ValidateSet('Debug', 'Release')][string]$Configuration = 'Release'
+    [ValidateSet('Debug', 'Release')][string]$Configuration = 'Release',
+    [ValidateSet('x64', 'ARM64')][string]$Platform
 )
 
 $ErrorActionPreference = 'Stop'
-$repo = Split-Path $PSScriptRoot -Parent
-if (-not $OpenSslCryptoDll) {
-    $candidate = Join-Path $repo "build\x64\$Configuration\OpenSidecarCompanionSrpTest\libcrypto-3-x64.dll"
-    if (Test-Path -LiteralPath $candidate -PathType Leaf) { $OpenSslCryptoDll = $candidate }
-}
-if (-not $OpenSslCryptoDll -or -not (Test-Path -LiteralPath $OpenSslCryptoDll -PathType Leaf)) {
-    throw 'The native SRP test requires OpenSSL 3 x64 libcrypto-3-x64.dll. Pass -OpenSslCryptoDll <path>.'
-}
-$dllItem = Get-Item -LiteralPath $OpenSslCryptoDll
-if ($dllItem.Name -ne 'libcrypto-3-x64.dll' -or $dllItem.VersionInfo.FileMajorPart -ne 3) {
-    throw 'Expected an OpenSSL 3 x64 libcrypto-3-x64.dll. No live device request was sent.'
-}
-
 . (Join-Path $PSScriptRoot 'resolve-windows-build-toolchain.ps1')
-$toolchain = Resolve-OpenSidecarWindowsBuildToolchain
+$Platform = Get-OpenSidecarPlatform -Platform $Platform
+$repo = Split-Path $PSScriptRoot -Parent
+$dllItem = Resolve-OpenSidecarCryptoDll -Platform $Platform -Configuration $Configuration -Path $OpenSslCryptoDll -Required
+$toolchain = Resolve-OpenSidecarWindowsBuildToolchain -Platform $Platform
 $msbuild = $toolchain.MSBuildPath
 $project = Join-Path $repo 'src\OpenSidecarEncoder\OpenSidecarCompanionSrpTest.vcxproj'
-& (Join-Path $PSScriptRoot 'build-libsodium.ps1')
+& (Join-Path $PSScriptRoot 'build-libsodium.ps1') -Platform $Platform
 if ($LASTEXITCODE -ne 0) { throw "libsodium build failed ($LASTEXITCODE)" }
-$buildArguments = @($project, '/t:Rebuild', "/p:Configuration=$Configuration", '/p:Platform=x64',
+$buildArguments = @($project, '/t:Rebuild', "/p:Configuration=$Configuration", "/p:Platform=$Platform",
     "/p:PlatformToolset=$($toolchain.PlatformToolset)",
     "/p:WindowsTargetPlatformVersion=$($toolchain.WindowsTargetPlatformVersion)", '/nologo', '/verbosity:minimal')
 if ($toolchain.ForceImportAfterCppTargets) {
@@ -33,8 +24,8 @@ if ($toolchain.ForceImportAfterCppTargets) {
 & $msbuild @buildArguments
 if ($LASTEXITCODE -ne 0) { throw "Native SRP test build failed ($LASTEXITCODE)" }
 
-$testDirectory = Join-Path $repo "build\x64\$Configuration\OpenSidecarCompanionSrpTest"
-$outputDll = Join-Path $testDirectory 'libcrypto-3-x64.dll'
+$testDirectory = Join-Path $repo "build\$Platform\$Configuration\OpenSidecarCompanionSrpTest"
+$outputDll = Join-Path $testDirectory $dllItem.Name
 if (-not [string]::Equals([System.IO.Path]::GetFullPath($dllItem.FullName),
         [System.IO.Path]::GetFullPath($outputDll), [System.StringComparison]::OrdinalIgnoreCase)) {
     Copy-Item -LiteralPath $dllItem.FullName -Destination $outputDll -Force

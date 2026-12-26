@@ -7,13 +7,14 @@ param(
     [Parameter(Mandatory)][string]$StatePath
 )
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'windows-platform.ps1')
 $repo = Split-Path $PSScriptRoot -Parent
 $artifactRoot = [IO.Path]::GetFullPath((Join-Path $repo 'artifacts/usb-debug')).TrimEnd([char[]]'\/') + [IO.Path]::DirectorySeparatorChar
 $state = [IO.Path]::GetFullPath($StatePath)
 if (!$state.StartsWith($artifactRoot,[StringComparison]::OrdinalIgnoreCase) -or [IO.Path]::GetExtension($state) -ne '.json') {
     throw 'Certificate state must be a JSON file inside artifacts/usb-debug'
 }
-$certPath = Join-Path $repo 'build/usb-diagnostic-package/OpenSidecarUsbDriver.cer'
+$certPath = Join-Path (Get-OpenSidecarPackageRoot $repo) 'usb-diagnostic-package/OpenSidecarUsbDriver.cer'
 $certificate = [Security.Cryptography.X509Certificates.X509Certificate2]::new($certPath)
 $stores = @('Cert:\LocalMachine\Root','Cert:\LocalMachine\TrustedPublisher')
 

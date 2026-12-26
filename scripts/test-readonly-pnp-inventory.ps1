@@ -110,8 +110,10 @@ $pnputilNcmFixture = @(
     '        0x0000001C (28)'
 )
 $pnputilNcm = ConvertFrom-OpenSidecarPnPUtilNcmInterfaceInventory -Lines $pnputilNcmFixture
-if ($pnputilNcm.PresentInterfaceCount -ne 2 -or !$pnputilNcm.Function4ControlAndDataPresent -or
-    $pnputilNcm.Function4ControlAndDataProblemFree -or
+if ($pnputilNcm.PresentInterfaceCount -ne 2 -or
+    $pnputilNcm.State -ne 'parent_correlation_unavailable' -or $pnputilNcm.ParentCorrelationComplete -or
+    $null -ne $pnputilNcm.Function4ControlAndDataPresent -or
+    $null -ne $pnputilNcm.Function4ControlAndDataProblemFree -or
     ($pnputilNcm.Interfaces | Where-Object Interface -eq 'MI_04').ProblemCode -ne 10 -or
     ($pnputilNcm.Interfaces | Where-Object Interface -eq 'MI_05').ProblemCode -ne 28) {
     throw 'PnPUtil fallback did not produce the expected redacted NCM pair state'

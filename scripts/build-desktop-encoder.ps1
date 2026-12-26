@@ -1,10 +1,12 @@
 [CmdletBinding()]
-param([ValidateSet('Release', 'Debug')][string]$Configuration = 'Release')
+param([ValidateSet('Release', 'Debug')][string]$Configuration = 'Release',
+    [ValidateSet('x64', 'ARM64')][string]$Platform)
 $ErrorActionPreference = 'Stop'
-$root = Split-Path $PSScriptRoot -Parent
 . (Join-Path $PSScriptRoot 'resolve-windows-build-toolchain.ps1')
-$toolchain = Resolve-OpenSidecarWindowsBuildToolchain
-$msbuildArgs = @('/t:Build', "/p:Configuration=$Configuration", '/p:Platform=x64',
+$Platform = Get-OpenSidecarPlatform -Platform $Platform
+$root = Split-Path $PSScriptRoot -Parent
+$toolchain = Resolve-OpenSidecarWindowsBuildToolchain -Platform $Platform
+$msbuildArgs = @('/t:Build', "/p:Configuration=$Configuration", "/p:Platform=$Platform",
     "/p:PlatformToolset=$($toolchain.PlatformToolset)",
     "/p:WindowsTargetPlatformVersion=$($toolchain.WindowsTargetPlatformVersion)",
     '/nologo', '/verbosity:minimal')
@@ -15,5 +17,5 @@ if ($toolchain.ForceImportAfterCppTargets) {
 foreach ($name in @('OpenSidecarDesktopEncoderTest', 'OpenSidecarDecodeCheck')) {
     & $toolchain.MSBuildPath (Join-Path $root "src\OpenSidecarEncoder\$name.vcxproj") @msbuildArgs
     if ($LASTEXITCODE -ne 0) { throw "$name build failed ($LASTEXITCODE)" }
-    Write-Output "Built: $root\build\x64\$Configuration\$name.exe"
+    Write-Output "Built: $root\build\$Platform\$Configuration\$name.exe"
 }

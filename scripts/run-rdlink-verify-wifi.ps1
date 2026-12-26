@@ -29,16 +29,19 @@ param(
     [string]$Configuration = 'Release'
 )
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'windows-platform.ps1')
+$platform = Get-OpenSidecarPlatform
+$cryptoName = "libcrypto-3-$($platform.ToLowerInvariant()).dll"
 $repoRoot = Split-Path $PSScriptRoot -Parent
 
-$probe = Join-Path $repoRoot "build\x64\$Configuration\OpenSidecarNativeProbe.exe"
+$probe = Join-Path $repoRoot "build\$platform\$Configuration\OpenSidecarNativeProbe.exe"
 if (-not (Test-Path -LiteralPath $probe)) {
-    throw "Probe not built: $probe`nBuild it first: scripts\build-native-probe.ps1 -Configuration $Configuration -OpenSslCryptoDll <path to libcrypto-3-x64.dll>"
+    throw "Probe not built: $probe`nBuild it first: scripts\build-native-probe.ps1 -Configuration $Configuration -OpenSslCryptoDll <path to $cryptoName>"
 }
 # Auth-8 Pair-Verify needs the OpenSSL 3 runtime beside the probe.
-$crypto = Join-Path (Split-Path $probe -Parent) 'libcrypto-3-x64.dll'
+$crypto = Join-Path (Split-Path $probe -Parent) $cryptoName
 if (-not (Test-Path -LiteralPath $crypto)) {
-    Write-Warning "libcrypto-3-x64.dll not found beside the probe; auth-8 crypto will fail closed. Rebuild with -OpenSslCryptoDll."
+    Write-Warning "$cryptoName not found beside the probe; auth-8 crypto will fail closed. Rebuild with -OpenSslCryptoDll."
 }
 
 $target = Join-Path $repoRoot '.phase-a-private\windows-import\target.json'

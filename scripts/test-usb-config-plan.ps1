@@ -1,23 +1,18 @@
 [CmdletBinding()]
 param(
     [string]$Mode3Capture = 'artifacts/usb-debug/ipad-win-mode3.bin',
-    [string]$InitialCapture = 'artifacts/usb-debug/ipad-win-now.bin'
+    [string]$InitialCapture = 'artifacts/usb-debug/ipad-win-now.bin',
+    [ValidateSet('x64', 'ARM64')][string]$Platform,
+    [switch]$Synthetic
 )
 $ErrorActionPreference = 'Stop'
-$repoRoot = Split-Path $PSScriptRoot -Parent
 . (Join-Path $PSScriptRoot 'resolve-windows-build-toolchain.ps1')
-$toolchain = Resolve-OpenSidecarWindowsBuildToolchain
-
-if (![IO.Path]::IsPathRooted($Mode3Capture)) { $Mode3Capture = Join-Path $repoRoot $Mode3Capture }
-if (![IO.Path]::IsPathRooted($InitialCapture)) { $InitialCapture = Join-Path $repoRoot $InitialCapture }
-foreach ($capture in @($Mode3Capture, $InitialCapture)) {
-    if (!(Test-Path -LiteralPath $capture -PathType Leaf)) {
-        throw "USB descriptor fixture is missing: $capture"
-    }
-}
+$Platform = Get-OpenSidecarPlatform -Platform $Platform
+$repoRoot = Split-Path $PSScriptRoot -Parent
+$toolchain = Resolve-OpenSidecarWindowsBuildToolchain -Platform $Platform
 
 $project = Join-Path $repoRoot 'src/OpenSidecarUsb/ConfigPlanTest.vcxproj'
-$args = @($project, '/t:Rebuild', '/p:Configuration=Release', '/p:Platform=x64',
+$args = @($project, '/t:Rebuild', '/p:Configuration=Release', "/p:Platform=$Platform",
     "/p:PlatformToolset=$($toolchain.PlatformToolset)",
     "/p:WindowsTargetPlatformVersion=$($toolchain.WindowsTargetPlatformVersion)")
 if ($toolchain.ForceImportAfterCppTargets) {
@@ -28,7 +23,7 @@ $args += @('/nologo', '/verbosity:minimal')
 & $toolchain.MSBuildPath @args
 if ($LASTEXITCODE -ne 0) { throw "USB config-plan test build failed ($LASTEXITCODE)" }
 
-$testExe = Join-Path $repoRoot 'build/usb/ConfigPlanTest.exe'
-& $testExe $Mode3Capture $InitialCapture
-if ($LASTEXITCODE -ne 0) { throw "USB config-plan fixture test failed ($LASTEXITCODE)" }
+$testExe = Join-Path $repoRoot "build/$Platform/usb/ConfigPlanTest.exe"
+Invoke-OpenSidecarUsbDescriptorTest -TestExe $testExe -Mode3Capture $Mode3Capture `
+    -InitialCapture $InitialCapture -Synthetic:$Synthetic
 Write-Output "USB config-plan tests passed using $($toolchain.PlatformToolset) / SDK $($toolchain.WindowsTargetPlatformVersion). No WDK kernel build or device operation was performed."

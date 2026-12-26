@@ -44,6 +44,8 @@ param(
     [ValidateRange(5,120)][int]$EnumerationSeconds=30
 )
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'windows-platform.ps1')
+$platform = Get-OpenSidecarPlatform
 . (Join-Path $PSScriptRoot 'sidecar-connection.ps1')
 $sessionStop = if ($NativeRdlinkRelayDisplay) { $env:OPENSIDECAR_STOP_FILE }
 function Assert-SessionWanted {
@@ -96,6 +98,7 @@ if (!$NativeRdlinkSystemInfoProbe -and $NativeRdlinkPort -ne 0) {
     throw 'NativeRdlinkPort is reserved for the explicit system-info diagnostic.'
 }
 $repoRoot = Split-Path $PSScriptRoot -Parent
+$packageRoot = Get-OpenSidecarPackageRoot $repoRoot $platform
 . (Join-Path $PSScriptRoot 'usb-driver-environment.ps1')
 $environment = Get-UsbDriverEnvironment
 if ($CheckOnly) { $environment; return }
@@ -173,7 +176,7 @@ if ($NativeImportedVerify -or $NativeRdlinkVerify) {
     $ImportedTargetPath = $resolvedInputs.target
     $ImportedCredentialPath = $resolvedInputs.credential
 }
-$ctl = Join-Path $repoRoot 'build/usb-diagnostic-package/OpenSidecarUsbCtl.exe'
+$ctl = Join-Path $packageRoot 'usb-diagnostic-package/OpenSidecarUsbCtl.exe'
 if (!(Test-Path -LiteralPath $ctl)) { throw 'Build the diagnostic package first' }
 . (Join-Path $PSScriptRoot 'usb-package-validation.ps1')
 Test-UsbDiagnosticPackage -RepoRoot $repoRoot | Out-Null
@@ -185,7 +188,7 @@ $activeInf = [string](Get-PnpDeviceProperty -InstanceId $target[0].InstanceId -K
 if ($activeInf -notmatch '^oem[0-9]+\.inf$') {
     throw 'The measured iPad has an unexpected published diagnostic INF'
 }
-$manifest = Get-Content -LiteralPath (Join-Path $repoRoot 'build/usb-diagnostic-package/manifest.json') -Raw | ConvertFrom-Json
+$manifest = Get-Content -LiteralPath (Join-Path $packageRoot 'usb-diagnostic-package/manifest.json') -Raw | ConvertFrom-Json
 $activePackages = @(Get-WindowsDriver -Online | Where-Object { $_.Driver -ieq $activeInf })
 if ($activePackages.Count -ne 1 -or !$activePackages[0].OriginalFileName) {
     throw 'The active diagnostic INF does not resolve to exactly one DriverStore package'
@@ -390,9 +393,9 @@ try {
                     Write-Output $usbmuxText
                 }
             }
-            $remotedProbe = Join-Path $repoRoot 'build/usb-trigger/Release/OpenSidecarNativeProbe.exe'
+            $remotedProbe = Join-Path $packageRoot 'usb-trigger/Release/OpenSidecarNativeProbe.exe'
             if (!(Test-Path -LiteralPath $remotedProbe -PathType Leaf)) {
-                $remotedProbe = Join-Path $repoRoot 'build/x64/Release/OpenSidecarNativeProbe.exe'
+                $remotedProbe = Join-Path $repoRoot "build/$platform/Release/OpenSidecarNativeProbe.exe"
             }
             if (!($HostProfilePath -and $NativeRdlinkRelayDisplay) -and (Test-Path -LiteralPath $remotedProbe -PathType Leaf)) {
                 $remotedPreOut = $report + '.pre-remoted.out'
@@ -413,10 +416,10 @@ try {
         }
         if ($NativeRdlinkRouteCompare -or $CompareBeforeRdlinkVerify) {
             . (Join-Path $PSScriptRoot 'native-rdlink-route-comparison.ps1')
-            Invoke-NativeRdlinkRouteComparison -ProbePath (Join-Path $repoRoot 'build/usb-trigger/Release/OpenSidecarNativeProbe.exe') -RepoRoot $repoRoot -ReportPath $report
+            Invoke-NativeRdlinkRouteComparison -ProbePath (Join-Path $packageRoot 'usb-trigger/Release/OpenSidecarNativeProbe.exe') -RepoRoot $repoRoot -ReportPath $report
         }
         if ($NativeNcmProbe) {
-            $nativeProbe = Join-Path $repoRoot 'build/x64/Release/OpenSidecarNativeProbe.exe'
+            $nativeProbe = Join-Path $repoRoot "build/$platform/Release/OpenSidecarNativeProbe.exe"
             $nativeOut = $report + '.native-cpp.out'
             $nativeErr = $report + '.native-cpp.err'
             if (!(Test-Path -LiteralPath $nativeProbe)) {
@@ -436,7 +439,7 @@ try {
             }
         }
         if ($NativeImportedVerify) {
-            $nativeProbe = Join-Path $repoRoot 'build/x64/Release/OpenSidecarNativeProbe.exe'
+            $nativeProbe = Join-Path $repoRoot "build/$platform/Release/OpenSidecarNativeProbe.exe"
             if (!(Test-Path -LiteralPath $nativeProbe -PathType Leaf)) {
                 throw 'Build the Release OpenSidecarNativeProbe before the imported clone verify'
             }
@@ -461,9 +464,9 @@ try {
             Get-Content -LiteralPath $verifyOut -ErrorAction SilentlyContinue | Write-Output
         }
         if ($NativeRdlinkVerify) {
-            $nativeProbe = Join-Path $repoRoot 'build/x64/Release/OpenSidecarNativeProbe.exe'
+            $nativeProbe = Join-Path $repoRoot "build/$platform/Release/OpenSidecarNativeProbe.exe"
             if ($NativeRdlinkSystemInfoProbe -or $NativeRdlinkDiscover) {
-                $nativeProbe = Join-Path $repoRoot 'build/usb-trigger/Release/OpenSidecarNativeProbe.exe'
+                $nativeProbe = Join-Path $packageRoot 'usb-trigger/Release/OpenSidecarNativeProbe.exe'
             }
             if (!(Test-Path -LiteralPath $nativeProbe -PathType Leaf)) {
                 throw 'Build the Release OpenSidecarNativeProbe before the RDLink clone verify'
@@ -638,7 +641,7 @@ try {
             }
         }
         if ($NativeRemotedConnect) {
-            $nativeProbe = Join-Path $repoRoot 'build/x64/Release/OpenSidecarNativeProbe.exe'
+            $nativeProbe = Join-Path $repoRoot "build/$platform/Release/OpenSidecarNativeProbe.exe"
             if (!(Test-Path -LiteralPath $nativeProbe -PathType Leaf)) {
                 throw 'Build the Release OpenSidecarNativeProbe before the remoted connect probe'
             }
@@ -658,7 +661,7 @@ try {
             Get-Content -LiteralPath $remotedOut -ErrorAction SilentlyContinue | Write-Output
         }
         if ($NativeCompanionPairing) {
-            $nativeProbe = Join-Path $repoRoot 'build/x64/Release/OpenSidecarNativeProbe.exe'
+            $nativeProbe = Join-Path $repoRoot "build/$platform/Release/OpenSidecarNativeProbe.exe"
             if (!(Test-Path -LiteralPath $nativeProbe -PathType Leaf)) {
                 throw 'Build the Release OpenSidecarNativeProbe before interactive pairing'
             }

@@ -1,3 +1,5 @@
+. (Join-Path $PSScriptRoot 'windows-platform.ps1')
+
 function Get-UsbDiagnosticSourceHashes {
     param([Parameter(Mandatory)][string]$RepoRoot)
     $hashes = [ordered]@{}
@@ -8,7 +10,7 @@ function Get-UsbDiagnosticSourceHashes {
     foreach ($name in 'build-usb-component.ps1','build-usb-diagnostic.ps1',
         'build-usb-staged-wdk.ps1','package-usb-staged-wdk.ps1',
         'resolve-windows-build-toolchain.ps1','disable-debug-database.targets',
-        'usb-package-validation.ps1') {
+        'usb-package-validation.ps1','windows-platform.ps1') {
         $hashes[('scripts/' + $name)] = (Get-FileHash -LiteralPath (Join-Path $RepoRoot ('scripts/' + $name)) -Algorithm SHA256).Hash
     }
     return $hashes
@@ -45,9 +47,12 @@ function Test-UsbDiagnosticAuthenticodeFile {
 function Test-UsbDiagnosticPackage {
     param(
         [Parameter(Mandatory)][string]$RepoRoot,
-        [string]$PackagePath = (Join-Path $RepoRoot 'build/usb-diagnostic-package')
+        [string]$PackagePath,
+        [ValidateSet('x64', 'ARM64')][string]$Platform = (Get-OpenSidecarPlatform)
     )
-    $package = $PackagePath
+    $package = if ($PackagePath) { $PackagePath } else {
+        Join-Path (Get-OpenSidecarPackageRoot $RepoRoot $Platform) 'usb-diagnostic-package'
+    }
     $manifest = Get-Content -LiteralPath (Join-Path $package 'manifest.json') -Raw | ConvertFrom-Json
     if ($manifest.Version -ne 2 -or $manifest.Signer -notmatch '^[0-9A-F]{40}$') {
         throw 'Rebuild diagnostic package: expected source-bound manifest v2'
@@ -63,6 +68,7 @@ function Test-UsbDiagnosticPackage {
             throw "Diagnostic package hash mismatch: $name"
         }
     }
+    Assert-OpenSidecarDriverPlatform -PackagePath $package -Platform $Platform -Usb
     $current = Get-UsbDiagnosticSourceHashes -RepoRoot $RepoRoot
     $recordedSources = @($manifest.Sources.PSObject.Properties.Name)
     if ($recordedSources.Count -ne $current.Count -or @(Compare-Object @($current.Keys) $recordedSources).Count) {
@@ -80,5 +86,5 @@ function Test-UsbDiagnosticPackage {
             throw "Diagnostic signature or signer mismatch: $name"
         }
     }
-    [pscustomobject]@{Version=2;FileCount=$names.Count;SourceCount=$current.Count;SignaturesValid=$true;SourcesMatch=$true}
+    [pscustomobject]@{Version=2;Platform=$Platform;FileCount=$names.Count;SourceCount=$current.Count;SignaturesValid=$true;SourcesMatch=$true}
 }

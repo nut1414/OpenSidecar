@@ -1,6 +1,11 @@
+. (Join-Path $PSScriptRoot 'windows-platform.ps1')
+
 function Resolve-OpenSidecarWindowsBuildToolchain {
     [CmdletBinding()]
-    param()
+    param(
+        [ValidateSet('x64', 'ARM64')][string]$Platform = (Get-OpenSidecarPlatform),
+        [switch]$RequireWdk
+    )
 
     $programFilesX86 = ${env:ProgramFiles(x86)}
     if (-not $programFilesX86) { $programFilesX86 = $env:ProgramFiles }
@@ -14,8 +19,12 @@ function Resolve-OpenSidecarWindowsBuildToolchain {
         Select-Object -First 1)
     if (-not $installationPath) { throw 'No Visual Studio installation with MSBuild was found.' }
 
+    $hostPlatform = Get-OpenSidecarPlatform
     $msbuildCandidates = @(
-        (Join-Path $installationPath 'MSBuild\Current\Bin\amd64\MSBuild.exe'),
+        if ($hostPlatform -eq 'ARM64') {
+            Join-Path $installationPath 'MSBuild\Current\Bin\arm64\MSBuild.exe'
+        }
+        Join-Path $installationPath 'MSBuild\Current\Bin\amd64\MSBuild.exe'
         (Join-Path $installationPath 'MSBuild\Current\Bin\MSBuild.exe')
     )
     $msbuild = $msbuildCandidates | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
@@ -25,7 +34,7 @@ function Resolve-OpenSidecarWindowsBuildToolchain {
     $toolsets = @(
         Get-ChildItem -LiteralPath $vcRoot -Directory -ErrorAction SilentlyContinue |
             ForEach-Object {
-                $platformToolsets = Join-Path $_.FullName 'Platforms\x64\PlatformToolsets'
+                $platformToolsets = Join-Path $_.FullName "Platforms\$Platform\PlatformToolsets"
                 if (Test-Path -LiteralPath $platformToolsets -PathType Container) {
                     Get-ChildItem -LiteralPath $platformToolsets -Directory -ErrorAction SilentlyContinue |
                         Where-Object { $_.Name -match '^v\d+$' }
@@ -33,10 +42,10 @@ function Resolve-OpenSidecarWindowsBuildToolchain {
             }
     )
     $toolset = $toolsets | Sort-Object { [int]$_.Name.Substring(1) } -Descending | Select-Object -First 1
-    if (-not $toolset) { throw "No x64 C++ platform toolset was found under: $vcRoot" }
+    if (-not $toolset) { throw "No $Platform C++ platform toolset was found under: $vcRoot" }
     $driverPlatformToolsets = @(
         foreach ($vcVersion in (Get-ChildItem -LiteralPath $vcRoot -Directory -ErrorAction SilentlyContinue)) {
-            $platformToolsetRoot = Join-Path $vcVersion.FullName 'Platforms\x64\PlatformToolsets'
+            $platformToolsetRoot = Join-Path $vcVersion.FullName "Platforms\$Platform\PlatformToolsets"
             foreach ($name in 'WindowsKernelModeDriver10.0',
                     'WindowsApplicationForDrivers10.0', 'WindowsUserModeDriver10.0') {
                 $candidate = Join-Path $platformToolsetRoot $name
@@ -50,14 +59,15 @@ function Resolve-OpenSidecarWindowsBuildToolchain {
         Where-Object {
             $_.Name -match '^10\.\d+\.\d+\.\d+$' -and
             (Test-Path -LiteralPath (Join-Path $_.FullName 'um') -PathType Container) -and
-            (Test-Path -LiteralPath (Join-Path $_.FullName 'shared') -PathType Container)
+            (Test-Path -LiteralPath (Join-Path $_.FullName 'shared') -PathType Container) -and
+            (Test-Path -LiteralPath (Join-Path $programFilesX86 "Windows Kits\10\Lib\$($_.Name)\um\$Platform\kernel32.lib")) -and
+            (!$RequireWdk -or (Test-Path -LiteralPath (Join-Path $programFilesX86 "Windows Kits\10\Lib\$($_.Name)\km\$Platform\ntoskrnl.lib")))
         } |
         Sort-Object { [Version]$_.Name } -Descending |
         Select-Object -First 1
-    if (-not $sdk) { throw "No complete Windows 10/11 SDK was found under: $kitsRoot" }
-    $sdkLibraries = Join-Path $programFilesX86 "Windows Kits\10\Lib\$($sdk.Name)\um\x64"
-    if (-not (Test-Path -LiteralPath $sdkLibraries -PathType Container)) {
-        throw "Windows SDK x64 libraries are missing: $sdkLibraries"
+    if (-not $sdk) {
+        $kit = if ($RequireWdk) { 'matching Windows SDK and WDK' } else { 'Windows SDK' }
+        throw "No complete $kit for $Platform was found under $kitsRoot"
     }
 
     $disableDebugDatabaseTargets = $null
@@ -74,10 +84,61 @@ function Resolve-OpenSidecarWindowsBuildToolchain {
 
     [pscustomobject]@{
         InstallationPath = $installationPath
+        HostPlatform = $hostPlatform
+        Platform = $Platform
         MSBuildPath = $msbuild
         PlatformToolset = $toolset.Name
         WindowsTargetPlatformVersion = $sdk.Name
         ForceImportAfterCppTargets = $disableDebugDatabaseTargets
         DriverPlatformToolsets = $driverPlatformToolsets
     }
+}
+
+function Resolve-OpenSidecarCryptoDll {
+    param(
+        [Parameter(Mandatory)][ValidateSet('x64', 'ARM64')][string]$Platform,
+        [Parameter(Mandatory)][string]$Configuration,
+        [string]$Path,
+        [switch]$Required
+    )
+
+    $name = "libcrypto-3-$($Platform.ToLowerInvariant()).dll"
+    if (!$Path) {
+        $root = Split-Path $PSScriptRoot -Parent
+        foreach ($candidate in @(
+            (Join-Path $root "external\openssl\$name"),
+            (Join-Path $root "build\$Platform\$Configuration\OpenSidecarCompanionSrpTest\$name")
+        )) {
+            if (Test-Path -LiteralPath $candidate -PathType Leaf) { $Path = $candidate; break }
+        }
+    }
+    if (!$Path) {
+        if ($Required) { throw "Pass -OpenSslCryptoDll with the path to OpenSSL 3 $name." }
+        return
+    }
+    $dll = Get-Item -LiteralPath $Path -ErrorAction Stop
+    if ($dll.Name -ne $name -or $dll.VersionInfo.FileMajorPart -ne 3) {
+        throw "Expected OpenSSL 3 $name for $Platform."
+    }
+    Assert-OpenSidecarBinaryPlatform -Path $dll.FullName -Platform $Platform
+    return $dll
+}
+
+function Invoke-OpenSidecarUsbDescriptorTest {
+    param([string]$TestExe, [string]$Mode3Capture, [string]$InitialCapture, [switch]$Synthetic)
+
+    if ($Synthetic) {
+        & $TestExe --synthetic
+    } else {
+        $repo = Split-Path $PSScriptRoot -Parent
+        $captures = foreach ($path in $Mode3Capture, $InitialCapture) {
+            if (![IO.Path]::IsPathRooted($path)) { $path = Join-Path $repo $path }
+            if (!(Test-Path -LiteralPath $path -PathType Leaf)) {
+                throw "USB descriptor capture missing: $path. Use -Synthetic for an offline fixture."
+            }
+            $path
+        }
+        & $TestExe @captures
+    }
+    if ($LASTEXITCODE -ne 0) { throw "USB descriptor tests failed ($LASTEXITCODE)" }
 }

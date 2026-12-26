@@ -14,8 +14,10 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'windows-platform.ps1')
+$platform = Get-OpenSidecarPlatform
 $repoRoot = Split-Path $PSScriptRoot -Parent
-$probe = Join-Path $repoRoot 'build/x64/Release/OpenSidecarNativeProbe.exe'
+$probe = Join-Path $repoRoot "build/$platform/Release/OpenSidecarNativeProbe.exe"
 if (!(Test-Path -LiteralPath $probe -PathType Leaf)) {
     throw 'Build OpenSidecarNativeProbe Release before launching the WinUSB host.'
 }

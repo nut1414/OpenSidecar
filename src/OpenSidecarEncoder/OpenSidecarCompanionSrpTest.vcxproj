@@ -2,7 +2,9 @@
 <Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup Label="ProjectConfigurations">
     <ProjectConfiguration Include="Debug|x64"><Configuration>Debug</Configuration><Platform>x64</Platform></ProjectConfiguration>
+    <ProjectConfiguration Include="Debug|ARM64"><Configuration>Debug</Configuration><Platform>ARM64</Platform></ProjectConfiguration>
     <ProjectConfiguration Include="Release|x64"><Configuration>Release</Configuration><Platform>x64</Platform></ProjectConfiguration>
+    <ProjectConfiguration Include="Release|ARM64"><Configuration>Release</Configuration><Platform>ARM64</Platform></ProjectConfiguration>
   </ItemGroup>
   <PropertyGroup Label="Globals">
     <VCProjectVersion>16.0</VCProjectVersion>
@@ -11,13 +13,13 @@
     <WindowsTargetPlatformVersion>10.0.28000.0</WindowsTargetPlatformVersion>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
-  <PropertyGroup><ConfigurationType>Application</ConfigurationType><PlatformToolset>v145</PlatformToolset><CharacterSet>Unicode</CharacterSet></PropertyGroup>
+  <PropertyGroup><ConfigurationType>Application</ConfigurationType><CharacterSet>Unicode</CharacterSet></PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)'=='Debug'" Label="Configuration"><UseDebugLibraries>true</UseDebugLibraries></PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)'=='Release'" Label="Configuration"><UseDebugLibraries>false</UseDebugLibraries><WholeProgramOptimization>true</WholeProgramOptimization></PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
   <PropertyGroup>
-    <OutDir>$(MSBuildThisFileDirectory)..\..\build\x64\$(Configuration)\OpenSidecarCompanionSrpTest\</OutDir>
-    <IntDir>$(MSBuildThisFileDirectory)..\..\build\obj\$(ProjectName)\x64\$(Configuration)\</IntDir>
+    <OutDir>$(MSBuildThisFileDirectory)..\..\build\$(Platform)\$(Configuration)\OpenSidecarCompanionSrpTest\</OutDir>
+    <IntDir>$(MSBuildThisFileDirectory)..\..\build\obj\$(ProjectName)\$(Platform)\$(Configuration)\</IntDir>
   </PropertyGroup>
   <ItemDefinitionGroup>
     <ClCompile>
@@ -28,7 +30,7 @@
     </ClCompile>
     <ClCompile Condition="'$(Configuration)'=='Debug'"><PreprocessorDefinitions>_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
     <ClCompile Condition="'$(Configuration)'=='Release'"><PreprocessorDefinitions>NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions><FunctionLevelLinking>true</FunctionLevelLinking><IntrinsicFunctions>true</IntrinsicFunctions></ClCompile>
-    <Link><SubSystem>Console</SubSystem><GenerateDebugInformation>true</GenerateDebugInformation><AdditionalDependencies>bcrypt.lib;$(MSBuildThisFileDirectory)..\..\build\deps\libsodium-out\libsodium.lib;%(AdditionalDependencies)</AdditionalDependencies></Link>
+    <Link><SubSystem>Console</SubSystem><GenerateDebugInformation>true</GenerateDebugInformation><AdditionalDependencies>bcrypt.lib;$(MSBuildThisFileDirectory)..\..\build\deps\$(Platform)\libsodium-out\libsodium.lib;%(AdditionalDependencies)</AdditionalDependencies></Link>
   </ItemDefinitionGroup>
   <ItemGroup><ClCompile Include="SodiumEd25519.cpp" /><ClCompile Include="CompanionSrp3072.cpp" /><ClCompile Include="CompanionPairSetup.cpp" /><ClCompile Include="CompanionPairVerify.cpp" /><ClCompile Include="RapportAead.cpp" /><ClCompile Include="RapportKeyAgreement.cpp" /><ClCompile Include="RapportOpack.cpp" /><ClCompile Include="CompanionSrp3072Test.cpp" /></ItemGroup>
   <ItemGroup><ClInclude Include="CompanionSrp3072.h" /><ClInclude Include="CompanionPairSetup.h" /><ClInclude Include="CompanionPairVerify.h" /><ClInclude Include="RapportAead.h" /><ClInclude Include="RapportKeyAgreement.h" /><ClInclude Include="RapportOpack.h" /><ClInclude Include="RapportFraming.h" /></ItemGroup>

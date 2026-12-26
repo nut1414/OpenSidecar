@@ -7,6 +7,7 @@ param([string]$EndpointHost,
       [string]$MacSshTarget=$env:OPENSIDECAR_MAC_SSH_TARGET,
       [string]$MacSshKey=$env:OPENSIDECAR_MAC_SSH_KEY)
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'windows-platform.ps1')
 $PSNativeCommandUseErrorActionPreference = $false
 $root = Split-Path $PSScriptRoot -Parent
 . (Join-Path $PSScriptRoot 'sidecar-capture-log.ps1')
@@ -21,7 +22,7 @@ try {
     $address = $null
     if (![Net.IPAddress]::TryParse($EndpointHost, [ref]$address) -or
         $address.AddressFamily -ne [Net.Sockets.AddressFamily]::InterNetwork) { throw 'A current IPv4 address is required.' }
-    $probe = Join-Path $root 'build\usb-trigger\Release\OpenSidecarNativeProbe.exe'
+    $probe = Join-Path (Get-OpenSidecarPackageRoot $root) 'usb-trigger\Release\OpenSidecarNativeProbe.exe'
     $target = Join-Path $root '.phase-a-private\windows-import\target.json'
     $credential = Join-Path $root '.phase-a-private\pairing-export\identity-rapport-self-clone.dpapi'
     foreach ($path in @($probe,$target,$credential)) {

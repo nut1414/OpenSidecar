@@ -8,8 +8,8 @@ DriverVer=
 PnpLockdown=1
 
 [Manufacturer]
-%Provider%=Models,NTamd64.10.0...22000
-[Models.NTamd64.10.0...22000]
+%Provider%=Models,NT$ARCH$.10.0...22000
+[Models.NT$ARCH$.10.0...22000]
 %DeviceName%=Install,USB\VID_05AC&PID_12AB
 
 [Install.NT]

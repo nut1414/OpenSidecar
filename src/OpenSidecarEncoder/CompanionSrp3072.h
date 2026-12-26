@@ -8,6 +8,12 @@
 
 namespace OpenSidecar::Companion {
 
+#if defined(_M_ARM64)
+inline constexpr wchar_t OpenSslCryptoDll[] = L"libcrypto-3-arm64.dll";
+#else
+inline constexpr wchar_t OpenSslCryptoDll[] = L"libcrypto-3-x64.dll";
+#endif
+
 inline constexpr std::size_t Srp3072SaltBytes = 16;
 inline constexpr std::size_t Srp3072PublicBytes = 384;
 inline constexpr std::size_t Srp3072DigestBytes = 64;
@@ -36,7 +42,7 @@ struct Srp3072M3 {
 };
 
 // One Companion Pair-Setup SRP-3072/SHA-512 exchange. The provider DLL must
-// be bundled beside the executable as libcrypto-3-x64.dll. Password input is
+// be bundled beside the executable for the target architecture. Password input is
 // a numeric PIN, the canonical UUIDString used by profile 10, or the exact
 // firmware-defined public Pair-Setup value used only by that explicit profile.
 class CompanionSrp3072Client final {

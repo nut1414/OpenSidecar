@@ -12,9 +12,12 @@ param(
     [ValidateSet('Debug', 'Release')][string]$Configuration = 'Release',
     [string]$PythonExe,
     [switch]$SkipBuild,
-    [switch]$SkipTests
+    [switch]$SkipTests,
+    [ValidateSet('x64', 'ARM64')][string]$Platform
 )
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'resolve-windows-build-toolchain.ps1')
+$Platform = Get-OpenSidecarPlatform -Platform $Platform
 $root = Split-Path $PSScriptRoot -Parent
 . (Join-Path $PSScriptRoot 'python-runtime.ps1')
 
@@ -36,18 +39,19 @@ Write-Host "Python: $venvPython"
 
 if (!$SkipBuild) {
     Write-Host '== Native probe build =='
-    & (Join-Path $PSScriptRoot 'build-native-probe.ps1') -Configuration $Configuration
+    & (Join-Path $PSScriptRoot 'build-native-probe.ps1') -Configuration $Configuration -Platform $Platform
     if ($LASTEXITCODE -ne 0) { throw "Native probe build failed ($LASTEXITCODE)." }
-    & (Join-Path $PSScriptRoot 'build-native-probe.ps1') -Configuration $Configuration -UsbTriggerBuild
+    & (Join-Path $PSScriptRoot 'build-native-probe.ps1') -Configuration $Configuration -Platform $Platform -UsbTriggerBuild
     if ($LASTEXITCODE -ne 0) { throw "USB-trigger build failed ($LASTEXITCODE)." }
 }
 
 if (!$SkipTests) {
     Write-Host '== Offline self-tests =='
-    $probe = Join-Path $root "build\x64\$Configuration\OpenSidecarNativeProbe.exe"
+    $probe = Join-Path $root "build\$Platform\$Configuration\OpenSidecarNativeProbe.exe"
     if (!(Test-Path -LiteralPath $probe -PathType Leaf)) {
         throw "Probe not found: $probe. Run without -SkipBuild first."
     }
+    Assert-OpenSidecarBinaryPlatform -Path $probe -Platform $Platform
     & $probe --rdlink-verify-wifi-selftest
     if ($LASTEXITCODE -ne 0) { throw "Pair-Verify self-test failed ($LASTEXITCODE)." }
     & $probe --validate-nwpath-stream-profile (Join-Path $root 'profiles\nwpath-stream-profile-control.json')

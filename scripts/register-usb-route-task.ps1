@@ -3,14 +3,16 @@
 [CmdletBinding()]
 param()
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'windows-platform.ps1')
+$platform = Get-OpenSidecarPlatform
 $name = 'OpenSidecar-USB-Route'
 $root = Split-Path $PSScriptRoot -Parent
 $programFiles = [Environment]::GetFolderPath([Environment+SpecialFolder]::ProgramFiles)
 $install = Join-Path $programFiles $name
 $files = @(
     (Join-Path $PSScriptRoot 'invoke-usb-route-task.ps1')
-    (Join-Path $root 'build\usb-diagnostic-package\OpenSidecarUsbCtl.exe')
-    (Join-Path $root 'build\x64\Release\OpenSidecarNativeProbe.exe')
+    (Join-Path (Get-OpenSidecarPackageRoot $root) 'usb-diagnostic-package\OpenSidecarUsbCtl.exe')
+    (Join-Path $root "build\$platform\Release\OpenSidecarNativeProbe.exe")
 )
 foreach ($file in $files) {
     if (!(Test-Path -LiteralPath $file -PathType Leaf)) { throw "Missing required file: $file" }
