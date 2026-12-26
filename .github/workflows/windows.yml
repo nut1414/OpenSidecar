@@ -23,6 +23,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Check session launchers in Windows PowerShell 5.1
+        if: matrix.platform == 'ARM64'
+        shell: powershell
+        run: |
+          foreach ($script in 'pair-surface-ipad', 'run-usb-diagnostic', 'run-first-frame-rdlink-discovery', 'run-first-frame-probe-elevated') {
+            $errors = $null
+            $file = (Resolve-Path "scripts/$script.ps1").Path
+            $null = [Management.Automation.Language.Parser]::ParseFile($file, [ref]$null, [ref]$errors)
+            if ($errors) { throw $errors }
+          }
+          ./scripts/test-sidecar-connection.ps1
       - name: Check native toolchain
         run: |
           . ./scripts/resolve-windows-build-toolchain.ps1

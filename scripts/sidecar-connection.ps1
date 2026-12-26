@@ -14,6 +14,17 @@ function Get-SidecarSessionInputs {
     $imported = (Test-Path -LiteralPath $macTarget -PathType Leaf) -and (Test-Path -LiteralPath $macRecord -PathType Leaf)
     $paired = (Test-Path -LiteralPath $usbTarget -PathType Leaf) -and (Test-Path -LiteralPath $enrollment -PathType Leaf)
     $identity = $imported -or $paired
+    # Windows PowerShell 5.1 cannot parse adjacent if/elseif values inside a
+    # hash literal. Select the matching target and record together.
+    $targetPath = $null
+    $credentialPath = $null
+    if ($imported) {
+        $targetPath = $macTarget
+        $credentialPath = $macRecord
+    } elseif ($paired) {
+        $targetPath = $usbTarget
+        $credentialPath = $enrollment
+    }
     $display = Test-Path -LiteralPath $path -PathType Leaf
     $missing = if (!$identity -and !$display) { 'Pairing and display profile needed' }
         elseif (!$identity) { 'iPad pairing needed' }
@@ -22,8 +33,8 @@ function Get-SidecarSessionInputs {
         ImportedMacIdentityPresent = $imported
         NativePairingPresent = $paired
         UseEnrolledPairing = $paired -and !$imported
-        TargetPath = if ($imported) { $macTarget } elseif ($paired) { $usbTarget }
-        CredentialPath = if ($imported) { $macRecord } elseif ($paired) { $enrollment }
+        TargetPath = $targetPath
+        CredentialPath = $credentialPath
         DisplayProfilePresent = $display
         DisplayProfilePath = $path
         Error = $missing
