@@ -13,10 +13,13 @@ param(
     [string]$DriverVersion = '1.0.0.0',
     [string]$WdkPackageRoot = '.task-tmp/wdk26100/extracted/c',
     [string]$BuildRoot,
-    [string]$OutputRoot
+    [string]$OutputRoot,
+    [ValidateSet('x64', 'ARM64')][string]$Platform
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'resolve-windows-build-toolchain.ps1')
+$Platform = Get-OpenSidecarPlatform -Platform $Platform
 $repoRoot = Split-Path $PSScriptRoot -Parent
 $sanitizedRunToken = if ($SanitizedAddDeviceTrace) {
     (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [Guid]::NewGuid().ToString('N')
@@ -36,6 +39,7 @@ if ([string]::IsNullOrWhiteSpace($BuildRoot)) {
         $BuildRoot = if ($UmdfVersion -eq '2.25') { '.task-tmp/umdf-staged-build' }
             else { ".task-tmp/umdf-staged-build-$($UmdfVersion.Replace('.', ''))" }
     }
+    if ($Platform -eq 'ARM64') { $BuildRoot += '-ARM64' }
 }
 if ([string]::IsNullOrWhiteSpace($OutputRoot)) {
     if ($SanitizedAddDeviceTrace) {
@@ -46,6 +50,7 @@ if ([string]::IsNullOrWhiteSpace($OutputRoot)) {
         $OutputRoot = if ($UmdfVersion -eq '2.25') { '.task-tmp/display-package' }
             else { ".task-tmp/display-package-$($UmdfVersion.Replace('.', ''))" }
     }
+    if ($Platform -eq 'ARM64') { $OutputRoot += '-ARM64' }
 }
 foreach ($name in 'WdkPackageRoot', 'BuildRoot', 'OutputRoot') {
     $value = Get-Variable -Name $name -ValueOnly
@@ -74,8 +79,7 @@ $plannedPackage = Join-Path (Join-Path $OutputRoot $Configuration) $packageName
 if ($SanitizedAddDeviceTrace -and (Test-Path -LiteralPath $plannedPackage)) {
     throw "Sanitized package output already exists and will not be moved or replaced: $plannedPackage"
 }
-. (Join-Path $PSScriptRoot 'resolve-windows-build-toolchain.ps1')
-$toolchain = Resolve-OpenSidecarWindowsBuildToolchain
+$toolchain = Resolve-OpenSidecarWindowsBuildToolchain -Platform $Platform
 $windowsKitRoot = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits/10'
 if ($UseInstalledWdk) {
     $wdkVersion = $toolchain.WindowsTargetPlatformVersion
@@ -96,10 +100,13 @@ if ($UseInstalledWdk) {
     $ctlPlatformToolset = 'v143'
 }
 
-$wdkBin = Join-Path $wdkRoot "bin/$wdkVersion/x64"
+$hostPlatform = $toolchain.HostPlatform
+$stampArch = if ($Platform -eq 'ARM64') { 'arm64' } else { 'amd64' }
+$os = if ($Platform -eq 'ARM64') { '10_GE_ARM64' } else { '10_X64' }
+$wdkBin = Join-Path $wdkRoot "bin/$wdkVersion/$hostPlatform"
 $stampinf = Join-Path $wdkBin 'stampinf.exe'
 $inf2cat = Join-Path $wdkRoot "bin/$wdkVersion/x86/Inf2Cat.exe"
-$signtool = Join-Path $windowsKitRoot "bin/$wdkVersion/x64/signtool.exe"
+$signtool = Join-Path $windowsKitRoot "bin/$wdkVersion/$hostPlatform/signtool.exe"
 foreach ($required in @($stampinf, $inf2cat, $signtool)) {
     if (!(Test-Path -LiteralPath $required -PathType Leaf)) {
         throw "Display-package tool is missing: $required"
@@ -118,7 +125,7 @@ if ($UseInstalledWdk) {
     } else { '' }
     $driverArguments = @(
         (Join-Path $repoRoot 'src/OpenSidecarDriver/OpenSidecarDriver.vcxproj'),
-        '/t:Rebuild', '/m', "/p:Configuration=$Configuration", '/p:Platform=x64',
+        '/t:Rebuild', '/m', "/p:Configuration=$Configuration", "/p:Platform=$Platform",
         "/p:PlatformToolset=$driverPlatformToolset",
         "/p:WindowsTargetPlatformVersion=$wdkVersion",
         '/p:UMDF_VERSION_MAJOR=2', "/p:UMDF_VERSION_MINOR=$($UmdfVersion.Split('.')[1])",
@@ -135,7 +142,7 @@ if ($UseInstalledWdk) {
         -Configuration $Configuration -UmdfVersion $UmdfVersion `
         -MarkAddDeviceFailureStage:$MarkAddDeviceFailureStage `
         -SanitizedAddDeviceTrace:$SanitizedAddDeviceTrace `
-        -WdkPackageRoot $WdkPackageRoot -BuildRoot $BuildRoot
+        -WdkPackageRoot $WdkPackageRoot -BuildRoot $BuildRoot -Platform $Platform
     if ($LASTEXITCODE -ne 0) { throw "Staged UMDF build failed: $LASTEXITCODE" }
 }
 $displayDll = Join-Path $driverBuild 'bin/OpenSidecarDriver.dll'
@@ -147,7 +154,7 @@ $ctlObj = Join-Path $configurationRoot 'ctl-obj'
 New-Item -ItemType Directory -Force $ctlOut, $ctlObj | Out-Null
 $ctlArgs = @(
     (Join-Path $repoRoot 'src/OpenSidecarCtl/OpenSidecarCtl.vcxproj'),
-    '/t:Rebuild', "/p:Configuration=$Configuration", '/p:Platform=x64',
+    '/t:Rebuild', "/p:Configuration=$Configuration", "/p:Platform=$Platform",
     "/p:PlatformToolset=$ctlPlatformToolset", "/p:WindowsTargetPlatformVersion=$wdkVersion",
     "/p:OutDir=$ctlOut\", "/p:IntDir=$ctlObj\", '/nologo', '/v:minimal')
 & $toolchain.MSBuildPath @ctlArgs
@@ -168,13 +175,14 @@ try {
     Copy-Item -LiteralPath $ctlExe -Destination $staging
 
     $driverInf = Join-Path $staging 'OpenSidecarDriver.inf'
-    & $stampinf -f $driverInf -a amd64 -c OpenSidecarDriver.cat `
+    & $stampinf -f $driverInf -a $stampArch -c OpenSidecarDriver.cat `
         -d ([DateTime]::UtcNow.ToString('MM/dd/yyyy')) -v $DriverVersion -u "$UmdfVersion.0"
     if ($LASTEXITCODE -ne 0) { throw "StampInf failed: $LASTEXITCODE" }
     if ((Get-Content -LiteralPath $driverInf -Raw) -match '\$UMDFVERSION\$|\$UMDFCOINSTALLERVERSION\$') {
         throw 'StampInf left an unresolved UMDF placeholder in the display INF.'
     }
-    & $inf2cat "/driver:$staging" /os:10_X64 /verbose
+    Assert-OpenSidecarDriverPlatform -PackagePath $staging -Platform $Platform
+    & $inf2cat "/driver:$staging" "/os:$os" /verbose
     if ($LASTEXITCODE -ne 0) { throw "Inf2Cat failed: $LASTEXITCODE" }
 
     if (!$UnsignedOnly) {

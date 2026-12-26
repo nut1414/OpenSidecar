@@ -1106,11 +1106,7 @@ void App::RenderMetrics(const StatusSnapshot&) {
             palette_.textSecondary);
     }
     const wchar_t* labels[4] = {
-#if defined(_M_ARM64)
-        L"RESOLUTION", L"FRAME RATE", L"BITRATE (MBPS)", L"ENCODER"};
-#else
         L"RESOLUTION", L"FRAME RATE", L"BITRATE (MBPS)", L"CAPTURE  /  ENCODER"};
-#endif
     for (int i = 0; i < 4; ++i) {
         const std::size_t index = static_cast<std::size_t>(i);
         DrawCard(layout_.controlCards[index], 12.0f, false);
@@ -1154,18 +1150,21 @@ void App::RenderMetrics(const StatusSnapshot&) {
     DrawSegment(layout_.mainBitrateOptions[6], Action::Bitrate40, L"40",
         settings_.bitrateMbps == 40);
 
+    DrawEncoderOptions(layout_.mainEncoderOptions, true);
+}
+
+void App::DrawEncoderOptions(const std::array<RectF, 3>& options, bool compact) {
+    using Encoder = ProbeSettings::Encoder;
 #if defined(_M_ARM64)
-    DrawSegment(layout_.mainEncoderOptions[0], Action::EncoderFfmpeg, L"CPU",
+    const wchar_t* labels[] = {L"Auto", compact ? L"HW" : L"Hardware", L"CPU"};
+    constexpr Encoder encoders[] = {Encoder::Auto, Encoder::Hardware, Encoder::Ffmpeg};
 #else
-    DrawSegment(layout_.mainEncoderOptions[0], Action::EncoderFfmpeg, L"GDI",
+    (void)compact;
+    const wchar_t* labels[] = {L"GDI", L"MFT", L"GPU"};
+    constexpr Encoder encoders[] = {Encoder::Ffmpeg, Encoder::Builtin, Encoder::Gpu};
 #endif
-        settings_.encoder == ProbeSettings::Encoder::Ffmpeg);
-    DrawSegment(layout_.mainEncoderOptions[1], Action::EncoderBuiltin, L"MFT",
-        settings_.encoder == ProbeSettings::Encoder::Builtin);
-#if !defined(_M_ARM64)
-    DrawSegment(layout_.mainEncoderOptions[2], Action::EncoderGpu, L"GPU",
-        settings_.encoder == ProbeSettings::Encoder::Gpu);
-#endif
+    for (size_t i = 0; i < options.size(); ++i)
+        DrawSegment(options[i], kEncoderActions[i], labels[i], settings_.encoder == encoders[i]);
 }
 
 void App::RenderFooter(const StatusSnapshot& snapshot) {
@@ -1273,18 +1272,7 @@ void App::RenderVideoSettings() {
         renderer_.StrokeRoundedRect(control, 10.0f, palette_.cardBorder, 1.0f);
     }
 
-#if defined(_M_ARM64)
-    DrawSegment(layout_.encoderOptions[0], Action::EncoderFfmpeg, L"Software",
-#else
-    DrawSegment(layout_.encoderOptions[0], Action::EncoderFfmpeg, L"GDI",
-#endif
-        settings_.encoder == ProbeSettings::Encoder::Ffmpeg);
-    DrawSegment(layout_.encoderOptions[1], Action::EncoderBuiltin, L"MFT",
-        settings_.encoder == ProbeSettings::Encoder::Builtin);
-#if !defined(_M_ARM64)
-    DrawSegment(layout_.encoderOptions[2], Action::EncoderGpu, L"GPU",
-        settings_.encoder == ProbeSettings::Encoder::Gpu);
-#endif
+    DrawEncoderOptions(layout_.encoderOptions, false);
     DrawSegment(
         layout_.sourceOptions[0], Action::SourceDesktop, L"Desktop",
         settings_.source == ProbeSettings::Source::Desktop);
@@ -1410,7 +1398,7 @@ void App::RenderSettings() {
         connectionOpen_ ? L"Choose when OpenSidecar starts and connects." :
         inputsOpen_ ? L"Mix controls freely. Input changes apply during a connection."
 #if defined(_M_ARM64)
-                    : L"FFmpeg software is recommended. MFT is experimental. Changes apply next connection.",
+                    : L"Auto tries hardware first. Select CPU if the iPad shows a blank screen. Reconnect to apply.",
 #else
                     : L"Video changes apply to the next connection.",
 #endif
@@ -1853,8 +1841,8 @@ Action App::FocusNext(Action current, bool backwards) const {
         Action::Resolution1920, Action::Resolution1440, Action::ResolutionAnswer,
         Action::Fps30, Action::Fps50, Action::Fps60, Action::Bitrate8,
         Action::Bitrate12, Action::Bitrate16, Action::Bitrate20, Action::Bitrate30,
-        Action::Bitrate36, Action::Bitrate40, Action::EncoderFfmpeg,
-        Action::EncoderBuiltin, Action::EncoderGpu, Action::OpenLogs,
+        Action::Bitrate36, Action::Bitrate40, kEncoderActions[0],
+        kEncoderActions[1], kEncoderActions[2], Action::OpenLogs,
         Action::Settings, Action::MotionTest};
     // Use the active overlay hit list for keyboard navigation as well.
     std::array<Action, kActionCount> overlay{};
@@ -1920,17 +1908,14 @@ bool App::ActionEnabled(Action action) const {
     case Action::AutoConnect:
     case Action::CloseWindow:
         return true;
-    case Action::EncoderGpu:
-#if defined(_M_ARM64)
-        return false;
-#else
-        return true;
-#endif
     case Action::MotionTest:
     case Action::OpenLogs:
     case Action::Settings:
     case Action::SettingsDone:
+    case Action::EncoderAuto:
+    case Action::EncoderHardware:
     case Action::EncoderFfmpeg:
+    case Action::EncoderGpu:
     case Action::EncoderBuiltin:
     case Action::SourceDesktop:
     case Action::SourceTestsrc:
@@ -2076,16 +2061,18 @@ void App::HandleAction(Action action) {
         UpdateLayout();
         Invalidate();
         break;
+    case Action::EncoderAuto:
+        SetEncoder(ProbeSettings::Encoder::Auto);
+        break;
+    case Action::EncoderHardware:
+        SetEncoder(ProbeSettings::Encoder::Hardware);
+        break;
     case Action::EncoderFfmpeg:
         SetEncoder(ProbeSettings::Encoder::Ffmpeg);
         break;
     case Action::EncoderGpu:
-#if defined(_M_ARM64)
-        break;
-#else
         SetEncoder(ProbeSettings::Encoder::Gpu);
         break;
-#endif
     case Action::EncoderBuiltin:
         SetEncoder(ProbeSettings::Encoder::Builtin);
         break;
@@ -2159,11 +2146,6 @@ void App::HandleAction(Action action) {
 }
 
 void App::SetEncoder(ProbeSettings::Encoder encoder) {
-#if defined(_M_ARM64)
-    if (encoder == ProbeSettings::Encoder::Gpu) {
-        encoder = ProbeSettings::Encoder::Ffmpeg;
-    }
-#endif
     settings_.encoder = encoder;
     if (encoder == ProbeSettings::Encoder::Gpu) {
         settings_.source = ProbeSettings::Source::Desktop;

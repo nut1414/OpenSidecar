@@ -141,8 +141,17 @@ function Resolve-OpenSidecarCryptoDll {
 }
 
 function Invoke-OpenSidecarUsbDescriptorTest {
-    param([string]$TestExe, [string]$Mode3Capture, [string]$InitialCapture, [switch]$Synthetic)
+    param([string]$TestExe, [string]$Mode3Capture, [string]$InitialCapture, [switch]$Synthetic,
+        [ValidateSet('x64', 'ARM64')][string]$Platform = (Get-OpenSidecarPlatform))
 
+    Assert-OpenSidecarBinaryPlatform -Path $TestExe -Platform $Platform
+    $hostPlatform = Get-OpenSidecarPlatform
+    if ($hostPlatform -eq 'x64' -and $Platform -eq 'ARM64') {
+        Write-Output 'Cross build verified. Running the descriptor fixtures with a native x64 test executable.'
+        $capturesForHost = @{Mode3Capture=$Mode3Capture; InitialCapture=$InitialCapture; Synthetic=$Synthetic}
+        & (Join-Path $PSScriptRoot 'test-usb-config-plan.ps1') -Platform $hostPlatform @capturesForHost
+        return
+    }
     if ($Synthetic) {
         & $TestExe --synthetic
     } else {

@@ -99,7 +99,11 @@ struct LiveStats {
             *this = LiveStats{};
             resolution = std::to_wstring(w) + L" \u00d7 " + std::to_wstring(h);
         }
-        if (obj.GetString("capture_backend", &name))
+        if (obj.GetString("encoder", &name)) {
+            if (name == "h264_mf") backend = L"Hardware / H.264";
+            if (name == "libx264") backend = L"CPU / x264";
+        }
+        if (backend.empty() && obj.GetString("capture_backend", &name))
             backend = name == "ddagrab_nvenc" ? L"GPU / NVENC" : Utf8ToWideLossy(name);
         Tick t;
         if (!obj.GetUInt64("elapsed_ms", &t.ms) || !obj.GetUInt64("aus", &t.sent) ||

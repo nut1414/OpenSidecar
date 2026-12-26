@@ -24,6 +24,6 @@ $args += @('/nologo', '/verbosity:minimal')
 if ($LASTEXITCODE -ne 0) { throw "USB config-plan test build failed ($LASTEXITCODE)" }
 
 $testExe = Join-Path $repoRoot "build/$Platform/usb/ConfigPlanTest.exe"
-Invoke-OpenSidecarUsbDescriptorTest -TestExe $testExe -Mode3Capture $Mode3Capture `
+Invoke-OpenSidecarUsbDescriptorTest -Platform $Platform -TestExe $testExe -Mode3Capture $Mode3Capture `
     -InitialCapture $InitialCapture -Synthetic:$Synthetic
 Write-Output "USB config-plan tests passed using $($toolchain.PlatformToolset) / SDK $($toolchain.WindowsTargetPlatformVersion). No WDK kernel build or device operation was performed."

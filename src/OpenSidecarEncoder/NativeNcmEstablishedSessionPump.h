@@ -117,18 +117,6 @@ namespace OpenSidecar
     }
 
     struct NativeNcmEstablishedSessionNoRequestHandler {};
-
-    // Keep the moved request outside the large dispatch lambda. MSVC 14.44
-    // crashes while optimizing its construction and destruction there.
-    template<class Session>
-    __declspec(noinline) bool ConsumeMatchingRapportRequest(Session& session,
-        uint32_t xid, const std::string& requestId, uint8_t frameTag)
-    {
-        typename Session::PendingRapportRequest consumed{};
-        return session.TakePendingRapportRequest(consumed) &&
-            consumed.Envelope.Xid == xid && consumed.Envelope.RequestId == requestId &&
-            consumed.FrameTag == frameTag;
-    }
     struct NativeNcmEstablishedSessionNoEventHandler {};
     struct NativeNcmEstablishedSessionNoEventPump
     {
@@ -310,8 +298,11 @@ namespace OpenSidecar
                         return false;
                     }
 
-                    if (!ConsumeMatchingRapportRequest(session, pendingXid,
-                            pendingRequestId, pendingFrameTag))
+                    typename Session::PendingRapportRequest consumed{};
+                    if (!session.TakePendingRapportRequest(consumed) ||
+                        consumed.Envelope.Xid != pendingXid ||
+                        consumed.Envelope.RequestId != pendingRequestId ||
+                        consumed.FrameTag != pendingFrameTag)
                     {
                         report.Status = NativeNcmEstablishedSessionPumpReport::Result::ProtocolFailure;
                         report.Win32Error = ERROR_INVALID_DATA;

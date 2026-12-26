@@ -4,6 +4,9 @@
 #include "../OpenSidecarEncoder/FfmpegAvcEncoder.h"
 #include "../OpenSidecarEncoder/H264RtpPacketizer.h"
 
+#include <mfapi.h>
+#include <mfidl.h>
+#include <mftransform.h>
 #include <cstdio>
 #include <cwchar>
 
@@ -80,12 +83,55 @@ namespace OpenSidecar
         return encoder.Running() ? "timeout" : "encoder_exited";
     }
 
+    // Match FFmpeg's hardware enumeration (no input subtype filter).
+    // Registration tells us what the driver exposes, not whether it works.
+    struct HardwareH264Inventory
+    {
+        int Registered = -1;
+        bool Qualcomm = false;
+    };
+
+    inline HardwareH264Inventory FindHardwareH264()
+    {
+        HardwareH264Inventory result;
+        if (FAILED(CoInitializeEx(nullptr, COINIT_MULTITHREADED))) return result;
+        if (SUCCEEDED(MFStartup(MF_VERSION, MFSTARTUP_LITE)))
+        {
+            MFT_REGISTER_TYPE_INFO output{MFMediaType_Video, MFVideoFormat_H264};
+            IMFActivate** devices = nullptr;
+            UINT32 count = 0;
+            if (SUCCEEDED(MFTEnumEx(MFT_CATEGORY_VIDEO_ENCODER,
+                    MFT_ENUM_FLAG_HARDWARE | MFT_ENUM_FLAG_SORTANDFILTER,
+                    nullptr, &output, &devices, &count)))
+            {
+                result.Registered = static_cast<int>(count);
+                for (UINT32 i = 0; i < count; ++i)
+                {
+                    wchar_t name[256]{};
+                    if (SUCCEEDED(devices[i]->GetString(MFT_FRIENDLY_NAME_Attribute,
+                            name, static_cast<UINT32>(std::size(name)), nullptr)))
+                    {
+                        _wcslwr_s(name);
+                        if (std::wcsstr(name, L"qcom") || std::wcsstr(name, L"qualcomm"))
+                            result.Qualcomm = true;
+                    }
+                    devices[i]->Release();
+                }
+                CoTaskMemFree(devices);
+            }
+            MFShutdown();
+        }
+        CoUninitialize();
+        return result;
+    }
+
     inline bool SelectVideoEncoder(const wchar_t* path, const wchar_t* mode,
         const VideoEncoderSettings& settings, VideoCodec& codec)
     {
         const bool automatic = _wcsicmp(mode, L"auto") == 0;
         const bool software = _wcsicmp(mode, L"software") == 0;
         if (!automatic && !software && _wcsicmp(mode, L"hardware") != 0) return false;
+        const auto inventory = FindHardwareH264();
         codec = software ? VideoCodec::X264 : VideoCodec::MediaFoundation;
         const char* error = CheckVideoEncoder(path, codec, settings);
         const char* fallback = nullptr;
@@ -97,8 +143,9 @@ namespace OpenSidecar
         }
         std::printf("{\"video_encoder_check\":%s,\"encoder\":\"%s\","
             "\"width\":%u,\"height\":%u,\"fps\":%u,\"hardware_error\":\"%s\","
-            "\"error\":\"%s\"}\n", error ? "false" : "true", VideoCodecName(codec),
-            settings.Width, settings.Height, settings.Fps, fallback ? fallback : "", error ? error : "");
+            "\"hardware_mfts\":%d,\"qualcomm_registered\":%s,\"error\":\"%s\"}\n", error ? "false" : "true", VideoCodecName(codec),
+            settings.Width, settings.Height, settings.Fps, fallback ? fallback : "",
+            inventory.Registered, inventory.Qualcomm ? "true" : "false", error ? error : "");
         return !error;
     }
 

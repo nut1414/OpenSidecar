@@ -61,7 +61,12 @@ namespace OpenSidecar
 
         auto invalid = config;
         invalid.Network.DestinationMac = {};
-        if (NcmIpv6MdnsDiscovery(invalid).BuildQueryNtb(ntb)) return fail("zero MAC");
+        if (IsUnicastEthernetAddress(invalid.Network.DestinationMac)) return fail("zero MAC accepted");
+        if (NcmIpv6MdnsDiscovery(invalid).BuildQueryNtb(ntb)) return fail("zero MAC query");
+        invalid.Network.DestinationMac[5] = 1;
+        if (!NcmIpv6MdnsDiscovery(invalid).BuildQueryNtb(ntb)) return fail("low unicast MAC");
+        invalid.Network.DestinationMac[0] = 1;
+        if (NcmIpv6MdnsDiscovery(invalid).BuildQueryNtb(ntb)) return fail("multicast MAC");
         invalid = config; invalid.Network.DestinationAddress = {};
         if (NcmIpv6MdnsDiscovery(invalid).BuildQueryNtb(ntb)) return fail("zero IPv6 peer");
         config.DirectPeerUnicast = false;

@@ -239,9 +239,14 @@ ProbeSettings ProbeSettings::Load(const std::wstring& repoRoot) {
         settings.input = InputProfile::Decode(text);
     if (ReadTextFileUtf8(JoinPath(artifactDirectory, L"avc-encoder-kind.txt"), &text)) {
         const std::string encoder = LowerAscii(TrimAsciiWhitespace(text));
+#if defined(_M_ARM64)
+        if (encoder == "hardware") settings.encoder = Encoder::Hardware;
+        else if (encoder == "ffmpeg") settings.encoder = Encoder::Ffmpeg;
+#else
         settings.encoder = (encoder == "builtin" || encoder == "mft")
                                ? Encoder::Builtin
                                : Encoder::Ffmpeg;
+#endif
     }
     if (ReadTextFileUtf8(JoinPath(artifactDirectory, L"avc-source-kind.txt"), &text)) {
         settings.source = LowerAscii(TrimAsciiWhitespace(text)) == "testsrc"
@@ -303,10 +308,8 @@ ProbeSettings ProbeSettings::Load(const std::wstring& repoRoot) {
         LowerAscii(TrimAsciiWhitespace(text)) == "gpu";
     if (gpuCapture) {
 #if defined(_M_ARM64)
-        // Older GPU profiles used Desktop Duplication and NVENC. Keep their
-        // source and remaining profile choices, but run the capture through
-        // the software FFmpeg path on ARM64.
-        settings.encoder = Encoder::Ffmpeg;
+        // A saved NVENC profile cannot drive a Snapdragon encoder.
+        settings.encoder = Encoder::Auto;
         settings.source = Source::Desktop;
 #else
         settings.encoder = Encoder::Gpu;
@@ -343,7 +346,8 @@ bool ProbeSettings::Save(const std::wstring& repoRoot, std::wstring* error) cons
 
     const std::wstring encoderPath = JoinPath(artifactDirectory, L"avc-encoder-kind.txt");
 #if defined(_M_ARM64)
-    const char* encoderValue = encoder == Encoder::Builtin ? "builtin\n" : "ffmpeg\n";
+    const char* encoderValue = encoder == Encoder::Hardware ? "hardware\n" :
+        encoder == Encoder::Ffmpeg ? "ffmpeg\n" : "auto\n";
     constexpr const char* captureValue = "cpu\n";
 #else
     const char* encoderValue = encoder != Encoder::Builtin ? "nvenc\n" : "builtin\n";

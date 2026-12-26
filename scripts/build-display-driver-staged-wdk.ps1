@@ -21,10 +21,13 @@ param(
     [ValidatePattern('^10[.]0[.][0-9]+[.]0$')]
     [string]$WdkVersion = '10.0.26100.0',
     [string]$BuildRoot,
-    [string]$Project = 'src/OpenSidecarDriver/OpenSidecarDriver.vcxproj'
+    [string]$Project = 'src/OpenSidecarDriver/OpenSidecarDriver.vcxproj',
+    [ValidateSet('x64', 'ARM64')][string]$Platform
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'resolve-windows-build-toolchain.ps1')
+$Platform = Get-OpenSidecarPlatform -Platform $Platform
 $repoRoot = Split-Path $PSScriptRoot -Parent
 if ($MarkAddDeviceFailureStage -and $SanitizedAddDeviceTrace) {
     throw 'Choose either status-remapping diagnostics or sanitized AddDevice ETW; they cannot be combined.'
@@ -32,6 +35,7 @@ if ($MarkAddDeviceFailureStage -and $SanitizedAddDeviceTrace) {
 if ([string]::IsNullOrWhiteSpace($BuildRoot)) {
     $BuildRoot = if ($UmdfVersion -eq '2.25') { '.task-tmp/umdf-staged-build' }
         else { ".task-tmp/umdf-staged-build-$($UmdfVersion.Replace('.', ''))" }
+    if ($Platform -eq 'ARM64') { $BuildRoot += '-ARM64' }
 }
 foreach ($name in 'WdkPackageRoot', 'BuildRoot') {
     $value = Get-Variable -Name $name -ValueOnly
@@ -44,8 +48,8 @@ $BuildRoot = [IO.Path]::GetFullPath($BuildRoot)
 $wdkVersion = $WdkVersion
 $wdkBuild = Join-Path $WdkPackageRoot "build/$wdkVersion"
 $wdkInclude = Join-Path $WdkPackageRoot "Include/$wdkVersion"
-$wdkUmLib = Join-Path $WdkPackageRoot "Lib/$wdkVersion/um/x64"
-$umdfLib = Join-Path $WdkPackageRoot "Lib/wdf/umdf/x64/$UmdfVersion"
+$wdkUmLib = Join-Path $WdkPackageRoot "Lib/$wdkVersion/um/$Platform"
+$umdfLib = Join-Path $WdkPackageRoot "Lib/wdf/umdf/$Platform/$UmdfVersion"
 $iddcxLib = Join-Path $wdkUmLib 'iddcx/1.6'
 foreach ($required in @(
     (Join-Path $wdkBuild 'WindowsDriver.Default.props'),
@@ -77,7 +81,7 @@ foreach ($candidateVsPath in $vsPaths) {
         @{ Targets = 'v170'; PlatformToolset = 'v143' }
     )) {
         $candidateTargets = Join-Path $candidateVsPath "MSBuild/Microsoft/VC/$($candidate.Targets)"
-        $candidateToolset = Join-Path $candidateTargets "Platforms/x64/PlatformToolsets/$($candidate.PlatformToolset)"
+        $candidateToolset = Join-Path $candidateTargets "Platforms/$Platform/PlatformToolsets/$($candidate.PlatformToolset)"
         if ((Test-Path -LiteralPath $candidateMsbuild -PathType Leaf) -and
             (Test-Path -LiteralPath (Join-Path $candidateToolset 'Toolset.props') -PathType Leaf) -and
             (Test-Path -LiteralPath (Join-Path $candidateToolset 'Toolset.targets') -PathType Leaf)) {
@@ -96,7 +100,7 @@ if (!$msbuild) {
 
 $configurationRoot = Join-Path $BuildRoot $Configuration
 $overlay = Join-Path $configurationRoot 'vc-targets-overlay'
-$toolsetRoot = Join-Path $overlay 'Platforms/x64/PlatformToolsets/WindowsUserModeDriver10.0'
+$toolsetRoot = Join-Path $overlay "Platforms/$Platform/PlatformToolsets/WindowsUserModeDriver10.0"
 $output = Join-Path $configurationRoot 'bin'
 $intermediate = Join-Path $configurationRoot 'obj'
 foreach ($directory in @($overlay, $toolsetRoot, $output, $intermediate)) {
@@ -117,7 +121,7 @@ Copy-Item (Join-Path $vcPlatformToolset 'Toolset.targets') (Join-Path $toolsetRo
   <Import Project="$(WDKContentRoot)build\$(WDKBuildFolder)\WindowsDriver.Default.props" />
   <Import Project="$(WDKContentRoot)build\$(WDKBuildFolder)\WindowsDriver.Common.props" />
   <Import Project="$(WDKContentRoot)build\$(WDKBuildFolder)\WindowsDriver.UserMode.Default.props" />
-  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.MSVC.Toolset.x64.props" />
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.MSVC.Toolset.$(Platform).props" />
   <Import Project="$(_PlatformFolder)Platform.Common.props" />
 </Project>
 '@ | Set-Content -LiteralPath (Join-Path $toolsetRoot 'Toolset.props') -Encoding UTF8
@@ -136,6 +140,11 @@ $sdkInclude = Join-Path $sdkRoot "Include/$wdkVersion"
 $vcVersion = Get-ChildItem (Join-Path $vsPath 'VC/Tools/MSVC') -Directory |
     Sort-Object Name -Descending | Select-Object -First 1
 if (!$vcVersion) { throw 'Visual C++ compiler headers were not found.' }
+$hostPlatform = Get-OpenSidecarPlatform
+$compilerBin = Join-Path $vcVersion.FullName "bin/Host$hostPlatform/$Platform"
+if (!(Test-Path (Join-Path $compilerBin 'cl.exe'))) {
+    $compilerBin = Join-Path $vcVersion.FullName "bin/HostX86/$Platform"
+}
 $vcInclude = Join-Path $vcVersion.FullName 'include'
 $winrtInclude = Join-Path $sdkInclude 'winrt'
 $ucrtInclude = Join-Path $sdkInclude 'ucrt'
@@ -143,9 +152,9 @@ $sharedInclude = Join-Path $sdkInclude 'shared'
 $umInclude = Join-Path $sdkInclude 'um'
 $iddcxInclude = Join-Path $wdkInclude 'um/iddcx/1.6'
 $umdfInclude = Join-Path $WdkPackageRoot "Include/wdf/umdf/$UmdfVersion"
-$sdkUmLib = Join-Path $sdkRoot "Lib/$wdkVersion/um/x64"
-$sdkUcrtLib = Join-Path $sdkRoot "Lib/$wdkVersion/ucrt/x64"
-$vcLib = Join-Path $vcVersion.FullName 'lib/x64'
+$sdkUmLib = Join-Path $sdkRoot "Lib/$wdkVersion/um/$Platform"
+$sdkUcrtLib = Join-Path $sdkRoot "Lib/$wdkVersion/ucrt/$Platform"
+$vcLib = Join-Path $vcVersion.FullName "lib/$Platform"
 
 $overrides = Join-Path $configurationRoot 'driver-compile-overrides.props'
 @"
@@ -165,7 +174,7 @@ $overrides = Join-Path $configurationRoot 'driver-compile-overrides.props'
     <MatchingWdkPresent>true</MatchingWdkPresent>
     <WDK_UM_INC_PATH>$wdkInclude\um\</WDK_UM_INC_PATH>
     <UMDF_INC_PATH>$WdkPackageRoot\Include\wdf\umdf\</UMDF_INC_PATH>
-    <UMDF_LIB_PATH>$WdkPackageRoot\Lib\wdf\umdf\x64\</UMDF_LIB_PATH>
+    <UMDF_LIB_PATH>$WdkPackageRoot\Lib\wdf\umdf\$Platform\</UMDF_LIB_PATH>
     <UMDF_VER_PATH>$UmdfVersion\</UMDF_VER_PATH>
     <WDK_UM_LIB_PATH>$wdkUmLib\</WDK_UM_LIB_PATH>
     <IDDCX_LIB_PATH>$iddcxLib\</IDDCX_LIB_PATH>
@@ -175,8 +184,8 @@ $overrides = Join-Path $configurationRoot 'driver-compile-overrides.props'
     <KIT_SHARED_INC_PATH_WDK>$sharedInclude</KIT_SHARED_INC_PATH_WDK>
     <UM_IncludePath>$umInclude</UM_IncludePath>
     <CRT_IncludePath>$vcInclude;$ucrtInclude</CRT_IncludePath>
-    <CLToolPath>$($vcVersion.FullName)\bin\HostX86\x64\</CLToolPath>
-    <LinkToolPath>$($vcVersion.FullName)\bin\HostX86\x64\</LinkToolPath>
+    <CLToolPath>$compilerBin\</CLToolPath>
+    <LinkToolPath>$compilerBin\</LinkToolPath>
     <RCToolPath>$sdkRoot\bin\$wdkVersion\x86\</RCToolPath>
     <IncludePath>$winrtInclude;$umdfInclude;$iddcxInclude;$umInclude;$ucrtInclude;$sharedInclude;$vcInclude;`$(IncludePath)</IncludePath>
     <LibraryPath>$sdkUmLib;$sdkUcrtLib;$vcLib;$umdfLib;$iddcxLib;`$(LibraryPath)</LibraryPath>
@@ -216,7 +225,7 @@ $compileOnlyTargets = Join-Path $configurationRoot 'compile-only-targets.targets
 "@ | Set-Content -LiteralPath $compileOnlyTargets -Encoding UTF8
 $arguments = @(
     (Join-Path $repoRoot $Project),
-    '/t:Rebuild', "/p:Configuration=$Configuration", '/p:Platform=x64',
+    '/t:Rebuild', "/p:Configuration=$Configuration", "/p:Platform=$Platform",
     '/p:PlatformToolset=WindowsUserModeDriver10.0',
     "/p:WDKContentRoot=$WdkPackageRoot\", "/p:WDKBuildFolder=$wdkVersion",
     "/p:WindowsTargetPlatformVersion=$wdkVersion",
@@ -241,7 +250,7 @@ try {
     # host-tool directory first so a different VS/WDK PDB runtime earlier on
     # PATH cannot trigger LNK1101 even though this linker's adjacent runtime
     # matches its version.
-    $linkerRuntime = Join-Path $vcVersion.FullName 'bin/HostX86/x64'
+    $linkerRuntime = $compilerBin
     $env:PATH = "$linkerRuntime;$originalPath"
     & $msbuild @arguments
     $msbuildExitCode = $LASTEXITCODE
@@ -253,6 +262,7 @@ if ($msbuildExitCode -ne 0) { throw "Unsigned UMDF compile failed with exit code
 
 $dll = Join-Path $output ([IO.Path]::GetFileNameWithoutExtension($Project) + '.dll')
 if (!(Test-Path -LiteralPath $dll -PathType Leaf)) { throw "MSBuild succeeded but did not produce $dll" }
+Assert-OpenSidecarBinaryPlatform -Path $dll -Platform $Platform
 $hash = (Get-FileHash -LiteralPath $dll -Algorithm SHA256).Hash
 Write-Output "Unsigned UMDF compile succeeded: $dll"
 Write-Output "SHA256: $hash"

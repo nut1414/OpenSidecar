@@ -211,8 +211,7 @@ Layout ComputeLayout(
         FillSegmentOptions(layout.mainResolutionOptions, layout.controlTracks[0], 4);
         FillSegmentOptions(layout.mainFpsOptions, layout.controlTracks[1], 3);
         FillSegmentOptions(layout.mainBitrateOptions, layout.controlTracks[2], 7);
-        FillSegmentOptions(
-            layout.mainEncoderOptions, layout.controlTracks[3], kVisibleEncoderOptionCount);
+        FillSegmentOptions(layout.mainEncoderOptions, layout.controlTracks[3], 3);
     }
 
     // Header geometry.
@@ -416,8 +415,7 @@ Layout ComputeLayout(
         }
         for (size_t row = 0; row < layout.inputOptions.size(); ++row)
             FillSegmentOptions(layout.inputOptions[row], layout.settingsControls[row], kInputControls[row].count);
-        FillSegmentOptions(
-            layout.encoderOptions, layout.settingsControls[0], kVisibleEncoderOptionCount);
+        FillSegmentOptions(layout.encoderOptions, layout.settingsControls[0], 3);
         FillSegmentOptions(layout.sourceOptions, layout.settingsControls[1], 2);
         FillSegmentOptions(layout.resolutionOptions, layout.settingsControls[2], 4);
         FillSegmentOptions(layout.fpsOptions, layout.settingsControls[3], 3);
@@ -503,11 +501,8 @@ Layout ComputeLayout(
     AddHit(layout, layout.mainBitrateOptions[4], Action::Bitrate30);
     AddHit(layout, layout.mainBitrateOptions[5], Action::Bitrate36);
     AddHit(layout, layout.mainBitrateOptions[6], Action::Bitrate40);
-    AddHit(layout, layout.mainEncoderOptions[0], Action::EncoderFfmpeg);
-    AddHit(layout, layout.mainEncoderOptions[1], Action::EncoderBuiltin);
-#if !defined(_M_ARM64)
-    AddHit(layout, layout.mainEncoderOptions[2], Action::EncoderGpu);
-#endif
+    for (size_t i = 0; i < kEncoderActions.size(); ++i)
+        AddHit(layout, layout.mainEncoderOptions[i], kEncoderActions[i]);
     layout.mainHitCount = layout.hitCount;
     if (settingsOpen) {
         layout.overlayHitStart = layout.hitCount;
@@ -529,11 +524,8 @@ Layout ComputeLayout(
                 for (int i = 0; i < kInputControls[row].count; ++i)
                     AddHit(layout, layout.inputOptions[row][static_cast<size_t>(i)], InputAction(row, i));
         } else {
-            AddHit(layout, layout.encoderOptions[0], Action::EncoderFfmpeg);
-            AddHit(layout, layout.encoderOptions[1], Action::EncoderBuiltin);
-#if !defined(_M_ARM64)
-            AddHit(layout, layout.encoderOptions[2], Action::EncoderGpu);
-#endif
+            for (size_t i = 0; i < kEncoderActions.size(); ++i)
+                AddHit(layout, layout.encoderOptions[i], kEncoderActions[i]);
             AddHit(layout, layout.sourceOptions[0], Action::SourceDesktop);
             AddHit(layout, layout.sourceOptions[1], Action::SourceTestsrc);
             AddHit(layout, layout.resolutionOptions[0], Action::ResolutionNative);
@@ -733,12 +725,8 @@ bool ValidateLayout(const Layout& layout, std::string* error) {
     for (int i = 0; i < 3; ++i) {
         if (!IsInside(layout.mainFpsOptions[static_cast<std::size_t>(i)],
                 layout.controlTracks[1]) ||
-            (i < kVisibleEncoderOptionCount &&
-             (!IsInside(layout.mainEncoderOptions[static_cast<std::size_t>(i)],
-                    layout.controlTracks[3]) ||
-              layout.mainEncoderOptions[static_cast<std::size_t>(i)].IsEmpty())) ||
-            (i >= kVisibleEncoderOptionCount &&
-             !layout.mainEncoderOptions[static_cast<std::size_t>(i)].IsEmpty())) {
+            !IsInside(layout.mainEncoderOptions[static_cast<std::size_t>(i)],
+                layout.controlTracks[3])) {
             return Fail(error, "profile segment escapes its track");
         }
     }
@@ -799,14 +787,6 @@ bool ValidateLayout(const Layout& layout, std::string* error) {
                 return Fail(error, "settings segment escapes its control");
             }
         }
-        for (int i = 0; i < 3; ++i) {
-            const RectF& encoderOption = layout.encoderOptions[static_cast<std::size_t>(i)];
-            if ((i < kVisibleEncoderOptionCount &&
-                    (!optionsInside(encoderOption, layout.settingsControls[0]))) ||
-                (i >= kVisibleEncoderOptionCount && !encoderOption.IsEmpty())) {
-                return Fail(error, "encoder segment visibility does not match this build");
-            }
-        }
         for (int i = 0; i < 4; ++i) {
             if (!optionsInside(layout.resolutionOptions[static_cast<std::size_t>(i)],
                                layout.settingsControls[2]) ||
@@ -858,6 +838,8 @@ const char* ActionDebugName(Action action) {
     case Action::OpenLogs: return "OpenLogs";
     case Action::Settings: return "Settings";
     case Action::SettingsDone: return "SettingsDone";
+    case Action::EncoderAuto: return "EncoderAuto";
+    case Action::EncoderHardware: return "EncoderHardware";
     case Action::EncoderFfmpeg: return "EncoderFfmpeg";
     case Action::EncoderGpu: return "EncoderGpu";
     case Action::EncoderBuiltin: return "EncoderBuiltin";

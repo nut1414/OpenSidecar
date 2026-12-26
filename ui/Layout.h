@@ -6,12 +6,6 @@
 
 namespace sidecar::ui {
 
-#if defined(_M_ARM64)
-inline constexpr int kVisibleEncoderOptionCount = 2;
-#else
-inline constexpr int kVisibleEncoderOptionCount = 3;
-#endif
-
 struct RectF {
     float x = 0.0f;
     float y = 0.0f;
@@ -46,6 +40,8 @@ enum class Action : int {
     OpenLogs,
     Settings,
     SettingsDone,
+    EncoderAuto,
+    EncoderHardware,
     EncoderFfmpeg,
     EncoderBuiltin,
     EncoderGpu,
@@ -93,6 +89,14 @@ enum class Action : int {
     InputFirst,
     Count = InputFirst + 4 * std::size(kInputControls),
 
+};
+
+inline constexpr std::array<Action, 3> kEncoderActions = {
+#if defined(_M_ARM64)
+    Action::EncoderAuto, Action::EncoderHardware, Action::EncoderFfmpeg
+#else
+    Action::EncoderFfmpeg, Action::EncoderBuiltin, Action::EncoderGpu
+#endif
 };
 
 constexpr int kActionCount = static_cast<int>(Action::Count);

@@ -25,6 +25,6 @@ foreach ($name in 'OpenSidecarUsb', 'ConfigPlanTest') {
     if ($LASTEXITCODE -ne 0) { throw "Build failed: $name" }
 }
 $testExe = Join-Path $repoRoot "build/$Platform/usb/ConfigPlanTest.exe"
-Invoke-OpenSidecarUsbDescriptorTest -TestExe $testExe -Mode3Capture $Mode3Capture `
+Invoke-OpenSidecarUsbDescriptorTest -Platform $Platform -TestExe $testExe -Mode3Capture $Mode3Capture `
     -InitialCapture $InitialCapture -Synthetic:$Synthetic
 Write-Output 'Kernel component compiled and descriptor checks passed. No driver installed or device changed.'

@@ -338,10 +338,14 @@ void RunLayoutTests() {
             }
         }
     }
-    Check(settings.HitTest(
-              settings.encoderOptions[0].CenterX(), settings.encoderOptions[0].CenterY()) ==
-              Action::EncoderFfmpeg,
-          "encoder option hit target");
+    for (size_t i = 0; i < kEncoderActions.size(); ++i) {
+        const auto& control = settings.encoderOptions[i];
+        const auto& mainControl = base.mainEncoderOptions[i];
+        Check(settings.HitTest(control.CenterX(), control.CenterY()) == kEncoderActions[i],
+            "settings encoder option hit target");
+        Check(base.HitTest(mainControl.CenterX(), mainControl.CenterY()) == kEncoderActions[i],
+            "main encoder option hit target");
+    }
     Check(settings.HitTest(
               settings.resolutionOptions[1].CenterX(),
               settings.resolutionOptions[1].CenterY()) == Action::Resolution1920,
@@ -356,17 +360,6 @@ void RunLayoutTests() {
           "frame rate option hit target");
     Check(settings.HitTest(settings.fpsOptions[1].CenterX(), settings.fpsOptions[1].CenterY())
         == Action::Fps50, "50 FPS target");
-#if defined(_M_ARM64)
-    Check(settings.encoderOptions[2].IsEmpty(), "GPU option absent from settings layout");
-    bool settingsGpuHit = false;
-    for (int i = settings.overlayHitStart; i < settings.hitCount; ++i)
-        settingsGpuHit = settingsGpuHit ||
-            settings.hits[static_cast<size_t>(i)].action == Action::EncoderGpu;
-    Check(!settingsGpuHit, "GPU option has no settings hit target");
-#else
-    Check(settings.HitTest(settings.encoderOptions[2].CenterX(), settings.encoderOptions[2].CenterY())
-        == Action::EncoderGpu, "GPU target");
-#endif
     Check(settings.HitTest(settings.bitrateOptions[6].CenterX(), settings.bitrateOptions[6].CenterY())
         == Action::Bitrate40, "40 Mbps target");
     Check(settings.HitTest(
@@ -390,21 +383,6 @@ void RunLayoutTests() {
               base.mainBitrateOptions[2].CenterX(),
               base.mainBitrateOptions[2].CenterY()) == Action::Bitrate16,
           "first-page bitrate hit target");
-    Check(base.HitTest(
-              base.mainEncoderOptions[1].CenterX(),
-              base.mainEncoderOptions[1].CenterY()) == Action::EncoderBuiltin,
-          "first-page encoder hit target");
-#if defined(_M_ARM64)
-    Check(base.mainEncoderOptions[2].IsEmpty(), "GPU option absent from first-page layout");
-    bool mainGpuHit = false;
-    for (int i = 0; i < base.hitCount; ++i)
-        mainGpuHit = mainGpuHit || base.hits[static_cast<size_t>(i)].action == Action::EncoderGpu;
-    Check(!mainGpuHit, "GPU option has no first-page hit target");
-#else
-    Check(base.HitTest(base.mainEncoderOptions[2].CenterX(),
-              base.mainEncoderOptions[2].CenterY()) == Action::EncoderGpu,
-          "first-page GPU hit target");
-#endif
     Check(settings.HitTest(settings.settingsDone.CenterX(), settings.settingsDone.CenterY()) ==
               Action::SettingsDone,
           "settings done hit target");
@@ -496,7 +474,7 @@ void RunSettingsTests() {
 #if defined(_M_ARM64)
     Check(defaults.resolution == ProbeSettings::Resolution::P1440x1080 &&
         defaults.fps == 30 && defaults.bitrateMbps == 12 &&
-        defaults.fit == ProbeSettings::Fit::Fit, "ARM64 software preset defaults");
+        defaults.fit == ProbeSettings::Fit::Fit, "ARM64 video preset defaults");
 #else
     Check(defaults.resolution == ProbeSettings::Resolution::Native &&
         defaults.fps == 30 && defaults.bitrateMbps == 12 &&
@@ -520,8 +498,8 @@ void RunSettingsTests() {
           ReadTextFileUtf8(artifactFile(L"avc-fit-kind.txt"), &savedFit),
         "read saved default video preset files");
 #if defined(_M_ARM64)
-    Check(savedCapture == "cpu\n" && savedEncoder == "ffmpeg\n",
-        "ARM64 default saves FFmpeg software and CPU capture");
+    Check(savedCapture == "cpu\n" && savedEncoder == "auto\n",
+        "ARM64 default tries hardware encoding from desktop capture");
     Check(savedGeometry == "1440x1080\n" && savedFps == "30\n" &&
           savedBitrate == "12000000\n" && savedFit == "fit\n",
         "ARM64 default saves 1440x1080 at 30 FPS and 12 Mbps with fit");
@@ -534,7 +512,13 @@ void RunSettingsTests() {
 #endif
 
     ProbeSettings saved;
+#if defined(_M_ARM64)
+    saved.encoder = ProbeSettings::Encoder::Hardware;
+    constexpr const char* expectedEncoder = "hardware\n";
+#else
     saved.encoder = ProbeSettings::Encoder::Builtin;
+    constexpr const char* expectedEncoder = "builtin\n";
+#endif
     saved.source = ProbeSettings::Source::TestPattern;
     saved.fit = ProbeSettings::Fit::Crop;
     saved.resolution = ProbeSettings::Resolution::P1920x1440;
@@ -545,13 +529,13 @@ void RunSettingsTests() {
     Check(saved.Save(root, &error), "settings save", WideToUtf8(error));
     Check(ReadTextFileUtf8(artifactFile(L"avc-capture-kind.txt"), &savedCapture) &&
           savedCapture == "cpu\n",
-        "MFT preset saves CPU capture");
+        "encoder preset saves CPU capture");
     Check(ReadTextFileUtf8(artifactFile(L"avc-encoder-kind.txt"), &savedEncoder) &&
-          savedEncoder == "builtin\n",
-        "MFT preset saves builtin encoder");
+          savedEncoder == expectedEncoder,
+        "explicit encoder saved");
 
     const ProbeSettings loaded = ProbeSettings::Load(root);
-    Check(loaded.encoder == ProbeSettings::Encoder::Builtin, "settings encoder round-trip");
+    Check(loaded.encoder == saved.encoder, "settings encoder round-trip");
     Check(loaded.source == ProbeSettings::Source::TestPattern, "settings source round-trip");
     Check(loaded.fit == ProbeSettings::Fit::Crop, "settings fit round-trip");
     Check(loaded.resolution == ProbeSettings::Resolution::P1920x1440,
@@ -581,14 +565,18 @@ void RunSettingsTests() {
     Check(owner != INVALID_HANDLE_VALUE && paths.RunnerActive(), "runner lock claimed");
     if (owner != INVALID_HANDLE_VALUE) CloseHandle(owner);
     Check(!paths.RunnerActive(), "orphaned lock file ignored");
+#if defined(_M_ARM64)
+    saved.encoder = ProbeSettings::Encoder::Ffmpeg;
+#else
     saved.encoder = ProbeSettings::Encoder::Gpu;
+#endif
     saved.fps = 50;
     saved.bitrateMbps = 40;
-    Check(saved.Save(root, nullptr), "GPU profile saved");
+    Check(saved.Save(root, nullptr), "alternate profile saved");
     auto gpu = ProbeSettings::Load(root);
 #if defined(_M_ARM64)
     Check(gpu.encoder == ProbeSettings::Encoder::Ffmpeg && gpu.fps == 50 &&
-        gpu.bitrateMbps == 40, "GPU profile maps to software on ARM64");
+        gpu.bitrateMbps == 40, "CPU profile round trip on ARM64");
     Check(ReadTextFileUtf8(artifactFile(L"avc-capture-kind.txt"), &savedCapture) &&
           savedCapture == "cpu\n" &&
           ReadTextFileUtf8(artifactFile(L"avc-encoder-kind.txt"), &savedEncoder) &&
@@ -609,11 +597,11 @@ void RunSettingsTests() {
         "write legacy NVENC GPU profile files");
     const ProbeSettings legacyGpu = ProbeSettings::Load(root);
 #if defined(_M_ARM64)
-    Check(legacyGpu.encoder == ProbeSettings::Encoder::Ffmpeg &&
+    Check(legacyGpu.encoder == ProbeSettings::Encoder::Auto &&
         legacyGpu.source == ProbeSettings::Source::Desktop &&
         legacyGpu.resolution == ProbeSettings::Resolution::Answer &&
         legacyGpu.fps == 50 && legacyGpu.bitrateMbps == 40,
-        "legacy NVENC GPU profile loads as software on ARM64");
+        "legacy NVENC GPU profile loads as Auto on ARM64");
 #else
     Check(legacyGpu.encoder == ProbeSettings::Encoder::Gpu &&
         legacyGpu.source == ProbeSettings::Source::Desktop &&
@@ -622,6 +610,11 @@ void RunSettingsTests() {
         "legacy NVENC GPU profile keeps x64 behavior");
 #endif
     LiveStats stats;
+    stats.Host(R"({"ffmpeg_avc":true,"encoder":"h264_mf","out_w":1440,"out_h":1080})", 1);
+    stats.Host(R"({"capture_backend":"gdi"})", 2);
+    Check(stats.backend == L"Hardware / H.264", "capture information preserves encoder choice");
+    stats.Host(R"({"ffmpeg_avc":true,"encoder":"libx264","out_w":1440,"out_h":1080})", 3);
+    Check(stats.backend == L"CPU / x264", "software fallback displayed");
     stats.Host(R"({"avc_tick":true,"elapsed_ms":500,"aus":20,"octets":123,"skipped":4,"gap_max_ms":90})", 500);
     stats.Host(R"({"avc_tick":true,"elapsed_ms":2000,"aus":110,"octets":7500123,"skipped":1,"gap_max_ms":33})", 2000);
     Check(stats.fps == 60 && stats.mbps == 40 && stats.skips == 1 && stats.gap == 33, "interval deltas");

@@ -33,6 +33,8 @@ struct OpenSidecarPaths {
 
 struct ProbeSettings {
     enum class Encoder {
+        Auto,
+        Hardware,
         Ffmpeg,
         Builtin,
         Gpu,
@@ -53,12 +55,13 @@ struct ProbeSettings {
         Answer,
     };
 
-    Encoder encoder = Encoder::Ffmpeg;
     Source source = Source::Desktop;
     Fit fit = Fit::Fit;
 #if defined(_M_ARM64)
+    Encoder encoder = Encoder::Auto;
     Resolution resolution = Resolution::P1440x1080;
 #else
+    Encoder encoder = Encoder::Ffmpeg;
     Resolution resolution = Resolution::Native;
 #endif
     int fps = 30;

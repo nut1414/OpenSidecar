@@ -16,7 +16,7 @@ jobs:
           - platform: ARM64
             runner: windows-11-arm
           - platform: x64
-            runner: windows-2022
+            runner: windows-2025-vs2026
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 35
     steps:
@@ -43,7 +43,14 @@ jobs:
           $ffmpeg = './build/ARM64/ffmpeg/ffmpeg.exe'
           if (!(& $ffmpeg -hide_banner -encoders | Select-String 'h264_mf')) { throw 'Missing h264_mf' }
           ./scripts/test-video-encoder.ps1 -Mode Software
-          ./scripts/test-video-encoder.ps1 -Mode Auto
+          $auto = ./scripts/test-video-encoder.ps1 -Mode Auto
+          $auto | Format-List
+          if ($auto.hardware_error -and $auto.hardware_mfts -eq 0) {
+            $rejected = $false
+            try { ./scripts/test-video-encoder.ps1 -Mode Hardware }
+            catch { $rejected = $_.Exception.Message -match 'hardware H.264 encoder|Hardware encoder check failed' }
+            if (!$rejected) { throw 'Forced hardware unexpectedly succeeded after failed Auto probe.' }
+          }
       - name: Build the session host and control panel
         if: "!cancelled()"
         run: |
@@ -97,6 +104,11 @@ jobs:
         run: |
           ./scripts/build-usb-diagnostic.ps1 -Synthetic
           ./scripts/test-usb-preparation.ps1
+      - name: Validate the USB kit with Windows PowerShell
+        shell: powershell
+        run: |
+          . ./scripts/usb-package-validation.ps1
+          Test-UsbDiagnosticPackage -RepoRoot $PWD.Path
       - name: Build and validate display package
         if: ${{ !cancelled() }}
         run: ./scripts/build.ps1 -Platform ARM64
@@ -121,3 +133,34 @@ jobs:
             LICENSE
             THIRD_PARTY_NOTICES.md
             external/libsodium/LICENSE
+
+  kit:
+    needs: [applications, drivers]
+    runs-on: windows-11-arm
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Stage the exact source files used by the USB manifest
+        run: git checkout-index --all --prefix=kit/
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: OpenSidecar-ARM64*
+          merge-multiple: true
+          path: kit
+      - name: Verify assembled kit
+        working-directory: kit
+        run: |
+          . ./scripts/usb-package-validation.ps1
+          Test-UsbDiagnosticPackage -RepoRoot $PWD.Path
+          Assert-OpenSidecarDriverPlatform -PackagePath ./build/ARM64/package/Release
+          ./scripts/test-windows-build.ps1
+          if (Get-ChildItem -Recurse -File -Include *.pfx,*.p12,*.dpapi,*.key) { throw 'Private files in kit' }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: OpenSidecar-Surface-Pro-12-ARM64
+          path: kit/
+          include-hidden-files: true
+          retention-days: 14
+          if-no-files-found: error

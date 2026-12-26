@@ -84,6 +84,7 @@ private:
         const RectF& rect, Action action, MiniGlyph glyph, bool primary,
         bool enabled, bool destructive = false);
     UINT MiniStatusResource(const StatusSnapshot& snapshot) const;
+    void DrawEncoderOptions(const std::array<RectF, 3>& options, bool compact);
     void DrawSegment(
         const RectF& rect, Action action, std::wstring_view label, bool selected);
     D2D1_COLOR_F StateColor(OverallState state) const;

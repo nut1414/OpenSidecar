@@ -73,11 +73,13 @@ exits 0 on success.
   suggests 36 Mbps at 30 FPS or 40 Mbps at 50 or 60 FPS. You can override the
   bitrate. Changing to a scaled resolution or test source switches GPU back to
   GDI. A 60 FPS target is experimental.
-* On ARM64, including the Snapdragon Surface Pro 12, the default profile is
-  1440x1080 at 30 FPS, 12 Mbps, with Fit. It uses FFmpeg software libx264 and
-  saves `avc-encoder-kind.txt` as `ffmpeg` and `avc-capture-kind.txt` as `cpu`.
-  The NVENC/GPU choice is unavailable. MFT remains selectable for experiments.
-  Older saved NVENC GPU profiles load through FFmpeg software capture on ARM64.
+* On ARM64 the default is **Auto**, 1440 × 1080 at 30 fps, 12 Mbps and Fit.
+  Auto tries the Windows H.264 hardware encoder first and uses x264 if the
+  frame check fails. Select **Hardware** (HW on the main panel) to require
+  hardware, or **CPU** to use x264. Reconnect after changing video settings.
+  The live status reports **Hardware / H.264** or **CPU / x264**. The saved
+  capture choice stays at CPU because capture and encoding are separate.
+  See the [Surface guide](../docs/surface-pro-12.md) for the offline check.
 * **All settings > Input** changes live on the updated USB runner. Select
   Desk (keyboard, mouse and trackpad), Draw (keyboard, Pencil and touch), All
   or Off. Change any option independently. Each selection is saved in

@@ -159,8 +159,10 @@ namespace OpenSidecar
 
     inline bool IsUnicastEthernetAddress(const std::array<uint8_t, 6>& address)
     {
-        return (address[0] & 1) == 0 &&
-            std::any_of(address.begin(), address.end(), [](uint8_t value) { return value != 0; });
+        // Test exactly the six MAC bytes, including when this field is
+        // immediately followed by a nonzero IPv6 address on ARM64.
+        return !(address[0] & 1) &&
+            (address[0] | address[1] | address[2] | address[3] | address[4] | address[5]) != 0;
     }
 
     inline bool IsNonzeroIpv6Address(const std::array<uint8_t, 16>& address)

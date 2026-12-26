@@ -33,6 +33,9 @@ $exitCode = $LASTEXITCODE
 if (!$output) { throw "The video encoder check could not run (exit $exitCode)." }
 $result = $output | ConvertFrom-Json
 if ($exitCode -ne 0 -or !$result.video_encoder_check -or $result.encoder -notin 'libx264','h264_mf') {
+    if ($Mode -eq 'Hardware' -and $result.hardware_mfts -eq 0) {
+        throw 'Windows reported no hardware H.264 encoder and the hardware test failed. Check Surface updates or select CPU.'
+    }
     throw "$Mode encoder check failed ($($result.encoder), $($result.error)). Try Software or check the Windows video driver."
 }
 if ($Mode -eq 'Hardware' -and $result.encoder -ne 'h264_mf') { throw 'Hardware encoding was required.' }
