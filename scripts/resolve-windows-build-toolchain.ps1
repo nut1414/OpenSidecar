@@ -54,20 +54,35 @@ function Resolve-OpenSidecarWindowsBuildToolchain {
         }
     )
 
-    $kitsRoot = Join-Path $programFilesX86 'Windows Kits\10\Include'
-    $sdk = Get-ChildItem -LiteralPath $kitsRoot -Directory -ErrorAction SilentlyContinue |
-        Where-Object {
-            $_.Name -match '^10\.\d+\.\d+\.\d+$' -and
-            (Test-Path -LiteralPath (Join-Path $_.FullName 'um') -PathType Container) -and
-            (Test-Path -LiteralPath (Join-Path $_.FullName 'shared') -PathType Container) -and
-            (Test-Path -LiteralPath (Join-Path $programFilesX86 "Windows Kits\10\Lib\$($_.Name)\um\$Platform\kernel32.lib")) -and
-            (!$RequireWdk -or (Test-Path -LiteralPath (Join-Path $programFilesX86 "Windows Kits\10\Lib\$($_.Name)\km\$Platform\ntoskrnl.lib")))
-        } |
-        Sort-Object { [Version]$_.Name } -Descending |
-        Select-Object -First 1
-    if (-not $sdk) {
-        $kit = if ($RequireWdk) { 'matching Windows SDK and WDK' } else { 'Windows SDK' }
-        throw "No complete $kit for $Platform was found under $kitsRoot"
+    $driverArgs = @()
+    if ($RequireWdk -and $Platform -eq 'ARM64' -and $env:OpenSidecarArm64Kits) {
+        if ($toolset.Name -ne 'v145') { throw 'The optional ARM64 NuGet kits require Visual Studio 2026.' }
+        $sdkVersion = '10.0.28000.0'
+        $driverArgs += "/p:DirectoryBuildPropsPath=$PSScriptRoot\arm64-kits.props"
+    } else {
+        $kitsRoot = Join-Path $programFilesX86 'Windows Kits\10\Include'
+        $sdk = Get-ChildItem -LiteralPath $kitsRoot -Directory -ErrorAction SilentlyContinue |
+            Where-Object {
+                $_.Name -match '^10\.\d+\.\d+\.\d+$' -and
+                (Test-Path -LiteralPath (Join-Path $_.FullName 'um') -PathType Container) -and
+                (Test-Path -LiteralPath (Join-Path $_.FullName 'shared') -PathType Container) -and
+                (Test-Path -LiteralPath (Join-Path $programFilesX86 "Windows Kits\10\Lib\$($_.Name)\um\$Platform\kernel32.lib")) -and
+                (!$RequireWdk -or (Test-Path -LiteralPath (Join-Path $programFilesX86 "Windows Kits\10\Lib\$($_.Name)\km\$Platform\ntoskrnl.lib")))
+            } |
+            Sort-Object { [Version]$_.Name } -Descending |
+            Select-Object -First 1
+        if (-not $sdk) {
+            $kit = if ($RequireWdk) { 'matching Windows SDK and WDK' } else { 'Windows SDK' }
+            throw "No complete $kit for $Platform was found under $kitsRoot"
+        }
+        $sdkVersion = $sdk.Name
+        if ($RequireWdk) {
+            $vsVersion = if ($toolset.Name -eq 'v145') { '18.0' } else { '17.0' }
+            $tasks = Join-Path $programFilesX86 "Windows Kits\10\build\$sdkVersion\bin\Microsoft.DriverKit.Build.Tasks.$vsVersion.dll"
+            if (!(Test-Path -LiteralPath $tasks)) {
+                throw "No matching WDK tasks for $($toolset.Name) and SDK $sdkVersion. Install matching kits or run scripts/get-arm64-wdk.ps1 for ARM64 on VS 2026."
+            }
+        }
     }
 
     $disableDebugDatabaseTargets = $null
@@ -88,7 +103,8 @@ function Resolve-OpenSidecarWindowsBuildToolchain {
         Platform = $Platform
         MSBuildPath = $msbuild
         PlatformToolset = $toolset.Name
-        WindowsTargetPlatformVersion = $sdk.Name
+        WindowsTargetPlatformVersion = $sdkVersion
+        DriverArguments = $driverArgs
         ForceImportAfterCppTargets = $disableDebugDatabaseTargets
         DriverPlatformToolsets = $driverPlatformToolsets
     }

@@ -1,0 +1,5 @@
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <Import Project="$(OpenSidecarArm64Kits)\microsoft.windows.sdk.cpp\build\native\Microsoft.Windows.SDK.cpp.props" />
+  <Import Project="$(OpenSidecarArm64Kits)\microsoft.windows.sdk.cpp.arm64\build\native\Microsoft.Windows.SDK.cpp.arm64.props" />
+  <Import Project="$(OpenSidecarArm64Kits)\microsoft.windows.wdk.arm64\build\native\Microsoft.Windows.WDK.arm64.props" />
+</Project>

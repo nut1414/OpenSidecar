@@ -552,9 +552,19 @@ class _InMemorySslStream:
 
     def __init__(self, mux, host_cert_pem, host_key_pem):
         import _ssl
-        dll_dir = os.path.dirname(_ssl.__file__)
-        self._crypto = ctypes.WinDLL(os.path.join(dll_dir, "libcrypto-1_1.dll"))
-        self._ssl = ctypes.WinDLL(os.path.join(dll_dir, "libssl-1_1.dll"))
+        # Use the same library pair as this interpreter. Python on Windows
+        # ARM64 ships OpenSSL 3. Never search PATH for a credentials library.
+        if os.name == "nt":
+            dll_dir = os.path.dirname(_ssl.__file__)
+            suffix = {3: "3", 1: "1_1"}.get(_ssl.OPENSSL_VERSION_INFO[0])
+            if suffix is None:
+                raise MuxError("unsupported Python OpenSSL version")
+            self._crypto = ctypes.CDLL(os.path.join(dll_dir, f"libcrypto-{suffix}.dll"))
+            self._ssl = ctypes.CDLL(os.path.join(dll_dir, f"libssl-{suffix}.dll"))
+        else:
+            # Resolve the linked libraries through the loaded extension in
+            # offline tests on macOS and Linux.
+            self._crypto = self._ssl = ctypes.CDLL(_ssl.__file__)
         self._setup_prototypes()
         self.mux = mux
         self.ctx = None

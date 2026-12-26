@@ -15,6 +15,7 @@ New-Item -ItemType Directory -Force $output | Out-Null
 foreach ($name in 'OpenSidecarUsbDriver', 'OpenSidecarUsbCtl') {
     $args = @((Join-Path $repoRoot "src/OpenSidecarUsb/$name.vcxproj"), '/p:Configuration=Release',
         "/p:Platform=$Platform", "/p:WindowsTargetPlatformVersion=$($toolchain.WindowsTargetPlatformVersion)")
+    $args += $toolchain.DriverArguments
     if ($toolchain.ForceImportAfterCppTargets) { $args += "/p:ForceImportAfterCppTargets=$($toolchain.ForceImportAfterCppTargets)" }
     $args += @('/nologo', '/v:minimal', '/fl', "/flp:logfile=$output/$name.log;verbosity=normal")
     & $msbuild @args

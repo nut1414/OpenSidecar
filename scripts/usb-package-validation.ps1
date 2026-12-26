@@ -10,7 +10,7 @@ function Get-UsbDiagnosticSourceHashes {
     foreach ($name in 'build-usb-component.ps1','build-usb-diagnostic.ps1',
         'build-usb-staged-wdk.ps1','package-usb-staged-wdk.ps1',
         'resolve-windows-build-toolchain.ps1','disable-debug-database.targets',
-        'usb-package-validation.ps1','windows-platform.ps1') {
+        'usb-package-validation.ps1','windows-platform.ps1','get-arm64-wdk.ps1','arm64-kits.props') {
         $hashes[('scripts/' + $name)] = (Get-FileHash -LiteralPath (Join-Path $RepoRoot ('scripts/' + $name)) -Algorithm SHA256).Hash
     }
     return $hashes

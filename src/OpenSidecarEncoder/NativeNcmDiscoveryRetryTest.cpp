@@ -228,12 +228,24 @@ namespace
 
 int wmain()
 {
-    if (!TestBulkWriteCompletionContract() || !TestNcmIpv6UnicastMdns() || !TestNativeNcmDiscoveryPreservesPeerMac() || !TestDnsSdNeighborCandidateSelection() ||
-        !TestCandidateQueueAndSolicitationRetry() || !TestTcpEndpointFallbackOrder())
+    const struct { const char* Name; bool (*Run)(); } tests[] = {
+        { "bulk write completion", TestBulkWriteCompletionContract },
+        { "unicast mDNS", TestNcmIpv6UnicastMdns },
+        { "MAC preservation", TestNativeNcmDiscoveryPreservesPeerMac },
+        { "DNS-SD candidate selection", TestDnsSdNeighborCandidateSelection },
+        { "neighbor solicitation retry", TestCandidateQueueAndSolicitationRetry },
+        { "TCP endpoint fallback", TestTcpEndpointFallbackOrder },
+    };
+    bool passed = true;
+    for (const auto& test : tests)
     {
-        std::fprintf(stderr, "NCM discovery candidate and retry regression failed.\n");
-        return 1;
+        if (!test.Run())
+        {
+            std::fprintf(stderr, "NCM discovery failed: %s\n", test.Name);
+            passed = false;
+        }
     }
+    if (!passed) return 1;
     std::puts("NCM discovery candidate and retry regression passed.");
     return 0;
 }

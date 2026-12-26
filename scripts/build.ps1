@@ -28,7 +28,8 @@ New-Item -ItemType Directory -Force $logDir | Out-Null
 $log = Join-Path $logDir "build-$Configuration-$Platform.log"
 $solution = Join-Path $repoRoot 'OpenSidecar.sln'
 
-& $msbuild $solution /t:Rebuild "/p:Configuration=$Configuration" "/p:Platform=$Platform" `
+$driverArgs = $toolchain.DriverArguments
+& $msbuild $solution @driverArgs /t:Rebuild "/p:Configuration=$Configuration" "/p:Platform=$Platform" `
     "/p:WindowsTargetPlatformVersion=$($toolchain.WindowsTargetPlatformVersion)" /m /nologo /fl "/flp:logfile=$log;verbosity=normal"
 $buildExitCode = $LASTEXITCODE
 if ($buildExitCode -ne 0) {

@@ -18,6 +18,7 @@ $msbuild = $toolchain.MSBuildPath
 foreach ($name in 'OpenSidecarUsb', 'ConfigPlanTest') {
     $args = @((Join-Path $repoRoot "src/OpenSidecarUsb/$name.vcxproj"), '/p:Configuration=Release',
         "/p:Platform=$Platform", "/p:WindowsTargetPlatformVersion=$($toolchain.WindowsTargetPlatformVersion)")
+    $args += $toolchain.DriverArguments
     if ($toolchain.ForceImportAfterCppTargets) { $args += "/p:ForceImportAfterCppTargets=$($toolchain.ForceImportAfterCppTargets)" }
     $args += @('/nologo', '/v:minimal')
     & $msbuild @args

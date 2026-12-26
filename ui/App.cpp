@@ -1410,7 +1410,7 @@ void App::RenderSettings() {
         connectionOpen_ ? L"Choose when OpenSidecar starts and connects." :
         inputsOpen_ ? L"Mix controls freely. Input changes apply during a connection."
 #if defined(_M_ARM64)
-                    : L"FFmpeg software is recommended. MFT is experimental.",
+                    : L"FFmpeg software is recommended. MFT is experimental. Changes apply next connection.",
 #else
                     : L"Video changes apply to the next connection.",
 #endif
