@@ -13,9 +13,18 @@ the hardware rejection path and the Sidecar packetizer.
 On a physical Surface Pro 12 inch with Snapdragon X Plus, FFmpeg selected
 **QCOM Hardware Encoder - H264**. Synthetic video passed at 1440 × 1080 and
 2196 × 1464 at both 30 and 60 fps. At the panel resolution, 300 frames
-arrived at 60.22 fps in a paced 60 fps check. After reconnecting a supported iPad,
-Windows started the ARM64 driver and exposed one matching interface. A USB
-mode query succeeded. Playback and input on this Surface remain unverified.
+arrived at 60.22 fps in a paced 60 fps check.
+
+After reconnecting a supported iPad, Windows started the ARM64 driver and
+exposed one matching interface. **Resume** confirmed configuration 5 without
+requesting another mode change. Both USB network interfaces started, the
+probe received 13 Ethernet frames and opened a TCP connection to the iPad's
+Companion service. The probe released both interfaces.
+
+The ARM64 release and USB trigger programs accepted a display profile
+generated locally on macOS with AVConference. Both checks ran offline.
+The Surface still needs a Mac pairing for a live session. Authentication,
+desktop streaming, iPad playback and input remain unverified on this hardware.
 
 The live measurements below describe the upstream x64 setup.
 

@@ -2242,6 +2242,12 @@ void App::StartProbe(bool automatic) {
     connection_.Suppress();
     hasStatusBaseline_ = GetFileWriteTime(paths_.statusPath, &statusBaseline_);
     model_.BeginRun(std::chrono::steady_clock::now());
+    const auto setupError = paths_.SessionSetupError();
+    if (!setupError.empty()) {
+        model_.SetTaskError(setupError);
+        Invalidate();
+        return;
+    }
     std::wstring error;
     if (!settings_.Save(paths_.repoRoot, &error)) {
         model_.SetTaskError(error);

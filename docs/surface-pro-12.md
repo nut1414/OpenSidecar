@@ -43,6 +43,8 @@ counts and readiness flags without printing serial numbers or identities.
 | `Encoder = libx264` | The CPU encoded the video. In Auto, `HardwareError` records why the hardware test failed. |
 | `TestDriverBootReady = False` or blank | Stop before the live USB steps. Encoder tests work independently. |
 | `UsbPackageVerified = True` | The USB package matches the build inputs and signer. Windows boot policy and a compatible iPad are separate requirements. |
+| `ImportedMacIdentityPresent = True` | Both local pairing files exist. This check reads file attributes only. |
+| `DisplayProfilePresent = True` | The configured media file exists. Validate it with the probe before connecting. |
 
 To **require hardware** for the test, run the first command below. A failure
 returns an error. The second command tests software explicitly.
@@ -134,18 +136,44 @@ where `TestDriverBootReady` is true.
    over a USB data cable. The diagnostic path currently requires
    `VID_05AC&PID_12AB`. Follow [the iPad and Mac identity steps](getting-started.md#2-prepare-the-ipad)
    using your own Mac and iPad. Keep transfer archives and private files local.
-3. Follow [display profile capture](getting-started.md#4-generate-the-display-init-profile-from-your-own-mac).
-   After collecting your own relay log, use these ARM64 commands from the kit root.
-
-```powershell
-.\.venv-native-identity\Scripts\python.exe .\tools\macos-lab\make_display_init_profile.py
-Copy-Item .\run-logs\display-init-profile.json .\profiles\display-init-profile.json
-.\build\ARM64\Release\OpenSidecarNativeProbe.exe --validate-sidecar-display-init-profile .\profiles\display-init-profile.json
-```
+3. Prepare and validate the display profile as described below.
 
 For a separate extended display, the optional `.\scripts\install.ps1` installs
 the virtual display and trusts its test certificate system wide. With no
 virtual display the capture can mirror the primary monitor.
+
+## Prepare the display profile
+
+On your Mac, run this command from the fork root with Python 3 and the Xcode
+command line tools installed.
+
+```sh
+python3 tools/macos-lab/make_display_init_profile.py --local
+```
+
+This experimental path asks macOS for an iPad Companion media offer without
+a Sidecar recording. It uses a private framework whose interface may change.
+Transfer `run-logs/display-init-profile.json` privately to
+`profiles\display-init-profile.json` in your Windows kit. If you already have a
+working profile, keep it and use a different filename for testing. Set
+`OPENSIDECAR_DISPLAY_INIT_PROFILE` to its full path or a path relative to the
+kit root in the environment that launches the session.
+
+Run the following from the Windows kit root to check the default location.
+
+```powershell
+.\build\ARM64\Release\OpenSidecarNativeProbe.exe --validate-sidecar-display-init-profile .\profiles\display-init-profile.json
+```
+
+Look for `"profile_valid":true` and `"device_accessed":false`. This checks the
+file format offline. The media offer still needs live testing on the iPad.
+The [generator](../tools/macos-lab/README.md#make_display_init_profilepy) can
+also read an existing relay log.
+
+**Connect** checks for both the Mac pairing and display profile before
+requesting elevation. **Mac pairing needed** means the pairing files are
+incomplete, even if Windows trusts the iPad over USB. The session runner
+also validates the display profile before it prepares USB.
 
 ## Test the iPad USB connection
 

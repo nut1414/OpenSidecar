@@ -1,5 +1,26 @@
 # Session owner shared by the scheduled task and interactive launcher.
 # Keep this file compatible with inbox Windows PowerShell 5.1.
+function Get-SidecarSessionInputs {
+    param([string]$RepoRoot, [string]$DisplayProfile = $env:OPENSIDECAR_DISPLAY_INIT_PROFILE)
+    # Match DisplayInitProfilePath. Read only attributes here, never pairing data.
+    if (!$DisplayProfile -or $DisplayProfile.Length -ge 260) {
+        $DisplayProfile = 'profiles/display-init-profile.json'
+    }
+    $path = [IO.Path]::Combine($RepoRoot, $DisplayProfile)
+    $identity = (Test-Path -LiteralPath (Join-Path $RepoRoot '.phase-a-private/windows-import/target.json') -PathType Leaf) -and
+        (Test-Path -LiteralPath (Join-Path $RepoRoot '.phase-a-private/pairing-export/identity-rapport-self-clone.dpapi') -PathType Leaf)
+    $display = Test-Path -LiteralPath $path -PathType Leaf
+    $missing = if (!$identity -and !$display) { 'Mac pairing and display profile needed' }
+        elseif (!$identity) { 'Mac pairing needed' }
+        elseif (!$display) { 'Display profile needed' }
+    [pscustomobject]@{
+        ImportedMacIdentityPresent = $identity
+        DisplayProfilePresent = $display
+        DisplayProfilePath = $path
+        Error = $missing
+    }
+}
+
 function Test-SidecarParentPresent([ref]$ArrivalUtc) {
     # Match the exact parent required by prepare-pairverify-usb-mode. Neither
     # another Apple device nor one of the composite interfaces qualifies.

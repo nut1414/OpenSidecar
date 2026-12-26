@@ -1,8 +1,28 @@
 # macOS lab helpers
 
-These tools run on **your own Mac** and support the reproduction path. They are
-read-only unless a command explicitly says it writes a capture. The identity
-capture writes a private key; treat every output directory as secret.
+These tools run on **your own Mac**. Keep all output directories private.
+The display profile contains media settings and session identifiers. The
+separate identity capture contains a private key.
+
+## Create a display profile locally
+
+From the repository root on macOS, with Python 3 and Xcode command line
+tools installed, run the following command.
+
+```sh
+python3 tools/macos-lab/make_display_init_profile.py --local
+```
+
+This creates `run-logs/display-init-profile.json` with owner access only.
+Pass a new output path after `--local` to keep multiple profiles. The local
+generator refuses to overwrite an existing file.
+
+The helper requests a fresh iPad Companion media offer from the private
+macOS AVConference framework. It needs no recording, SSH or connected iPad.
+It checks the offer type, compressed settings and binary plist before writing
+the four fields accepted by the Windows loader. The helper may stop working
+on a different macOS release. See the [Surface guide](../../docs/surface-pro-12.md#prepare-the-display-profile)
+for Windows validation. A profile alone cannot pair the iPad or prove playback.
 
 ## Start here: the identity capture
 
@@ -55,7 +75,7 @@ identifier or hostname, and exits non-zero on any problem.
 
 ### `make_display_init_profile.py`
 
-Builds the display-init profile from a captured `Dinit` log. It reuses the
+Without `--local` the generator reads a captured `Dinit` log. It reuses the
 captured media blob and endpoint identity but generates a fresh CallID. The
 output goes to `run-logs/display-init-profile.json` by default and is never
 committed; copy it to `profiles/display-init-profile.json` if you want the

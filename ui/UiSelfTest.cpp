@@ -464,7 +464,10 @@ void RunSettingsTests() {
     swprintf_s(rootBuffer, L"%sOpenSidecarUiSettings-%lu", tempPath,
         static_cast<unsigned long>(GetCurrentProcessId()));
     const std::wstring root{rootBuffer};
-    CreateDirectoryW(root.c_str(), nullptr);
+    if (!CreateDirectoryW(root.c_str(), nullptr)) {
+        Check(false, "create isolated settings directory");
+        return;
+    }
     const std::wstring directory = JoinPath(JoinPath(root, L"artifacts"), L"usb-debug");
     const auto artifactFile = [&directory](const wchar_t* file) {
         return JoinPath(directory, file);
@@ -559,6 +562,35 @@ void RunSettingsTests() {
 
     OpenSidecarPaths paths;
     paths.artifactDirectory = directory;
+    paths.repoRoot = root;
+    const auto setup = [&] { return paths.SessionSetupError(OpenSidecar::DefaultDisplayInitProfile); };
+    const auto profiles = JoinPath(root, L"profiles");
+    const auto profile = JoinPath(root, OpenSidecar::DefaultDisplayInitProfile);
+    const auto privateDir = JoinPath(root, L".phase-a-private");
+    const auto imports = JoinPath(privateDir, L"windows-import");
+    const auto pairing = JoinPath(privateDir, L"pairing-export");
+    const auto metadata = JoinPath(imports, L"target.json");
+    const auto identity = JoinPath(pairing, L"identity-rapport-self-clone.dpapi");
+    Check(setup() == L"Mac pairing and display profile needed", "empty kit blocks Connect");
+    Check(CreateDirectoryW(profiles.c_str(), nullptr) && WriteTextFileUtf8(profile, "{}") &&
+          setup() == L"Mac pairing needed", "profile alone cannot start USB");
+    Check(CreateDirectoryW(privateDir.c_str(), nullptr) && CreateDirectoryW(imports.c_str(), nullptr) &&
+          WriteTextFileUtf8(metadata, "{}") && setup() == L"Mac pairing needed",
+          "pairing metadata alone cannot start USB");
+    Check(CreateDirectoryW(pairing.c_str(), nullptr) && WriteTextFileUtf8(identity, "fixture") &&
+          setup().empty() && paths.SessionSetupError(profile).empty(),
+          "accept default and absolute profile locations");
+    const auto alternate = JoinPath(profiles, L"other.json");
+    Check(MoveFileW(profile.c_str(), alternate.c_str()) && setup() == L"Display profile needed" &&
+          paths.SessionSetupError(L"profiles\\other.json").empty(),
+          "relative override resolves against the kit root");
+    DeleteFileW(alternate.c_str());
+    DeleteFileW(identity.c_str());
+    DeleteFileW(metadata.c_str());
+    RemoveDirectoryW(pairing.c_str());
+    RemoveDirectoryW(imports.c_str());
+    RemoveDirectoryW(privateDir.c_str());
+    RemoveDirectoryW(profiles.c_str());
     const auto lock = JoinPath(directory, L"session.lock");
     HANDLE owner = CreateFileW(lock.c_str(), GENERIC_READ | GENERIC_WRITE, 0,
         nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);

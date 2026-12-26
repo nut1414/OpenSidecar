@@ -23,22 +23,23 @@ import opack_decode as op
 
 def load_dinit_body(log_path):
     best = b''
-    for line in open(log_path, encoding='utf-8'):
-        if '"bytes_message"' not in line:
-            continue
-        # Accept both the sanitized capture log (bare JSON per line) and a
-        # direct lldb observer log, whose lines start with the OS2_BYTES marker.
-        line = line.strip()
-        if line.startswith('OS2_BYTES '):
-            line = line[len('OS2_BYTES '):]
-        try:
-            row = json.loads(line)
-        except ValueError:
-            continue
-        for field in row.get('fields', []):
-            m = re.match(r'#\d+=d\d+:([0-9a-f]*)$', field)
-            if m and len(m.group(1)) > len(best) * 2:
-                best = bytes.fromhex(m.group(1))
+    with open(log_path, encoding='utf-8') as stream:
+        for line in stream:
+            if '"bytes_message"' not in line:
+                continue
+            # Accept both the sanitized capture log (bare JSON per line) and a
+            # direct lldb observer log, whose lines start with the OS2_BYTES marker.
+            line = line.strip()
+            if line.startswith('OS2_BYTES '):
+                line = line[len('OS2_BYTES '):]
+            try:
+                row = json.loads(line)
+            except ValueError:
+                continue
+            for field in row.get('fields', []):
+                m = re.match(r'#\d+=d\d+:([0-9a-f]*)$', field)
+                if m and len(m.group(1)) > len(best) * 2:
+                    best = bytes.fromhex(m.group(1))
     return best
 
 

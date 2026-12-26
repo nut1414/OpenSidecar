@@ -1,6 +1,7 @@
 #pragma once
 
 #include <windows.h>
+#include "../src/OpenSidecarEncoder/DisplayInitProfilePath.h"
 #include "InputControls.h"
 #include "Theme.h"
 
@@ -27,6 +28,8 @@ struct OpenSidecarPaths {
     std::wstring statusPath;
     std::wstring transcriptPath;
     bool RunnerActive() const;
+    std::wstring SessionSetupError(
+        const std::wstring& displayProfile = OpenSidecar::DisplayInitProfilePath()) const;
 
     static OpenSidecarPaths Resolve();
 };

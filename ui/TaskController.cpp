@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
+#include <filesystem>
 #include <vector>
 
 namespace sidecar::ui {
@@ -110,6 +111,18 @@ bool SetStartWithWindows(bool enabled) {
     return RegSetKeyValueW(HKEY_CURRENT_USER, kRunKey, kStartupName, REG_SZ, command.c_str(),
         static_cast<DWORD>((command.size() + 1) * sizeof(wchar_t))) == ERROR_SUCCESS &&
         StartsWithWindows();
+}
+
+std::wstring OpenSidecarPaths::SessionSetupError(const std::wstring& displayProfile) const {
+    // Only check file attributes. The runner validates the media profile and
+    // the native probe handles the user's pairing during an actual connection.
+    const bool pairing = FileExists(JoinPath(repoRoot, L".phase-a-private\\windows-import\\target.json")) &&
+        FileExists(JoinPath(repoRoot, L".phase-a-private\\pairing-export\\identity-rapport-self-clone.dpapi"));
+    const bool display = FileExists((std::filesystem::path(repoRoot) / displayProfile).native());
+    if (!pairing && !display) return L"Mac pairing and display profile needed";
+    if (!pairing) return L"Mac pairing needed";
+    if (!display) return L"Display profile needed";
+    return {};
 }
 
 bool OpenSidecarPaths::RunnerActive() const {

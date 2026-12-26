@@ -47,6 +47,7 @@
 #include "../OpenSidecarEncoder/HidInputEventTranslator.h"
 #include "../OpenSidecarEncoder/SidecarHidRelayReportData.h"
 #include "../OpenSidecarEncoder/SidecarAvcOfferBinaryPlistValidator.h"
+#include "../OpenSidecarEncoder/DisplayInitProfilePath.h"
 #include "../OpenSidecarEncoder/SidecarAvcOfferBinaryPlist.h"
 #include "../OpenSidecarEncoder/SidecarAvcNegotiationAnswer.h"
 #include "../OpenSidecarEncoder/RapportKeyAgreement.h"
@@ -4451,27 +4452,18 @@ int wmain(int argc, wchar_t** argv)
                     profileOk ? "true" : "false", static_cast<unsigned long>(passiveHr));
                 return 4;
             }
-            if (rdLinkRelayDisplay)
+        }
+        // Both relay commands use the display profile. Host advertisement is
+        // optional and has no bearing on the video negotiation.
+        if (rdLinkRelayDisplay)
+        {
+            DWORD initProfileErr = ERROR_SUCCESS;
+            if (LoadSidecarDisplayInitProfile(OpenSidecar::DisplayInitProfilePath(),
+                    autoDisplayInit, autoDisplayInitVersionStorage, initProfileErr))
             {
-                wchar_t initEnvPath[MAX_PATH]{};
-                const DWORD envLen = GetEnvironmentVariableW(
-                    L"OPENSIDECAR_DISPLAY_INIT_PROFILE", initEnvPath, MAX_PATH);
-                const std::wstring initPath = (envLen > 0 && envLen < MAX_PATH)
-                    ? std::wstring(initEnvPath, envLen)
-                    : std::wstring(L"profiles\\display-init-profile.json");
-                const DWORD initAttrs = GetFileAttributesW(initPath.c_str());
-                if (initAttrs != INVALID_FILE_ATTRIBUTES &&
-                    (initAttrs & FILE_ATTRIBUTE_DIRECTORY) == 0)
-                {
-                    DWORD initProfileErr = ERROR_SUCCESS;
-                    if (LoadSidecarDisplayInitProfile(initPath, autoDisplayInit,
-                            autoDisplayInitVersionStorage, initProfileErr))
-                    {
-                        autoDisplayInit.Version = autoDisplayInitVersionStorage;
-                        ApplySidecarBarPreference(autoDisplayInit);
-                        autoDisplayInitLoaded = true;
-                    }
-                }
+                autoDisplayInit.Version = autoDisplayInitVersionStorage;
+                ApplySidecarBarPreference(autoDisplayInit);
+                autoDisplayInitLoaded = true;
             }
         }
         winrt::uninit_apartment();

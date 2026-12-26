@@ -8,11 +8,13 @@ param(
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'usb-package-validation.ps1')
 . (Join-Path $PSScriptRoot 'usb-driver-environment.ps1')
+. (Join-Path $PSScriptRoot 'sidecar-connection.ps1')
 $platform = Get-OpenSidecarPlatform
 if ($platform -ne 'ARM64' -or $env:OS -ne 'Windows_NT') {
     throw 'Run this check on Windows 11 ARM64. Use test-video-encoder.ps1 for other Windows hosts.'
 }
 $root = Split-Path $PSScriptRoot -Parent
+$inputs = Get-SidecarSessionInputs -RepoRoot $root
 $build = Get-OpenSidecarPackageRoot $root
 $video = & (Join-Path $PSScriptRoot 'test-video-encoder.ps1') -Mode $Mode -FfmpegPath $FfmpegPath
 $usb = $null
@@ -47,5 +49,6 @@ $cpu = Get-ItemPropertyValue 'HKLM:\HARDWARE\DESCRIPTION\System\CentralProcessor
     TestDriverBootReady = $boot.TestDriverBootReady
     SupportedIpadsConnected = $boot.ExactIpadCount
     PythonEnvironmentPresent = Test-Path -LiteralPath (Join-Path $root '.venv-native-identity/Scripts/python.exe')
-    DisplayProfilePresent = Test-Path -LiteralPath (Join-Path $root 'profiles/display-init-profile.json')
+    ImportedMacIdentityPresent = $inputs.ImportedMacIdentityPresent
+    DisplayProfilePresent = $inputs.DisplayProfilePresent
 }

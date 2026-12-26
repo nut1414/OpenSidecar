@@ -8,6 +8,30 @@ function Assert-Connection([bool]$Condition, [string]$Label) {
     if (!$Condition) { throw "Connection test failed ($Label)" }
     Write-Output "PASS $Label"
 }
+$kit = "$stop-kit"
+try {
+    $profile = Join-Path $kit 'profiles/display-init-profile.json'
+    $metadata = Join-Path $kit '.phase-a-private/windows-import/target.json'
+    $identity = Join-Path $kit '.phase-a-private/pairing-export/identity-rapport-self-clone.dpapi'
+    foreach ($file in $profile, $metadata, $identity) {
+        [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($file)) | Out-Null
+    }
+    Assert-Connection ((Get-SidecarSessionInputs $kit '').Error -eq 'Mac pairing and display profile needed') 'empty kit'
+    [IO.File]::WriteAllText($profile, '{}')
+    [IO.File]::WriteAllText($metadata, '{}')
+    $setup = Get-SidecarSessionInputs $kit ''
+    Assert-Connection ($setup.DisplayProfilePresent -and !$setup.ImportedMacIdentityPresent -and
+        $setup.Error -eq 'Mac pairing needed') 'partial pairing blocks startup even with a profile'
+    [IO.File]::WriteAllText($identity, 'fixture')
+    Assert-Connection (!(Get-SidecarSessionInputs $kit $profile).Error) 'absolute profile override'
+    Assert-Connection ((Get-SidecarSessionInputs $kit 'profiles/custom.json').Error -eq 'Display profile needed') 'missing override takes precedence'
+    [IO.File]::Move($profile, (Join-Path $kit 'profiles/custom.json'))
+    Assert-Connection (!(Get-SidecarSessionInputs $kit 'profiles/custom.json').Error) 'relative override resolves in kit'
+    Assert-Connection ((Get-SidecarSessionInputs $kit ('x' * 260)).Error -eq 'Display profile needed') 'overlong override uses default'
+} finally {
+    if ([IO.Directory]::Exists($kit)) { [IO.Directory]::Delete($kit, $true) }
+}
+
 function Get-PnpDevice {
     param([switch]$PresentOnly, $ErrorAction)
     return $devices

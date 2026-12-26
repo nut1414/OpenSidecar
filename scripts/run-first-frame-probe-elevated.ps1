@@ -322,6 +322,17 @@ if ($Gpu) {
 try {
     Start-Transcript -LiteralPath $transcriptPath -Force | Out-Null
     Assert-OpenSidecarBinaryPlatform -Path $target -Platform $platform
+    # Missing setup cannot recover by cycling USB. Check once before the
+    # connection loop, including when the scheduled task bypasses the UI.
+    $inputs = Get-SidecarSessionInputs -RepoRoot $repoRoot
+    if ($inputs.Error) {
+        $status.Error = $inputs.Error
+        throw $status.Error
+    }
+    $status.Error = 'Could not validate the display profile.'
+    & $target --validate-sidecar-display-init-profile $inputs.DisplayProfilePath 2>$null | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw $status.Error }
+    $status.Error = $null
     if ($arm64 -and !$env:OPENSIDECAR_AVC_REPLAY) {
         $videoCheck = Join-Path $PSScriptRoot 'test-video-encoder.ps1'
         $env:OPENSIDECAR_FFMPEG_PATH = & $videoCheck -ResolveOnly
@@ -358,9 +369,11 @@ try {
 }
 catch {
     $status.ExitCode = 1
-    $status.Error = if ($arm64 -and $status.Phase -eq 'Starting') {
+    $status.Error = if ($status.Error) { $status.Error }
+    elseif ($arm64 -and $status.Phase -eq 'Starting') {
         'Startup check failed. Run scripts/test-video-encoder.ps1 and check the transcript.'
     } else { 'Session runner failed.' }
+    Write-Warning $status.Error
 }
 finally {
     try { Stop-Transcript | Out-Null } catch {}
