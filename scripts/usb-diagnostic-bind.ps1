@@ -6,7 +6,8 @@ param(
     [ValidatePattern('^[0-9a-fA-F]{64}$')][string]$ReviewedCertificateSha256
 )
 $ErrorActionPreference = 'Stop'
-. (Join-Path $PSScriptRoot 'windows-platform.ps1')
+# Bind and restore can run in separate administrator sessions.
+. (Join-Path $PSScriptRoot 'usb-package-validation.ps1')
 $repoRoot = Split-Path $PSScriptRoot -Parent
 $package = Join-Path (Get-OpenSidecarPackageRoot $repoRoot) 'usb-diagnostic-package'
 $commonDataDirectory = [Environment]::GetFolderPath([Environment+SpecialFolder]::CommonApplicationData)
@@ -29,7 +30,16 @@ $expectedUsbDiagnosticSigner = ([Security.Cryptography.X509Certificates.X509Cert
     $packageCertificate)).Thumbprint
 . (Join-Path $PSScriptRoot 'usb-driver-environment.ps1')
 $environment = Get-UsbDriverEnvironment
-if ($CheckOnly) { $environment; return }
+if ($CheckOnly) {
+    if ($ReviewedCertificateSha256) {
+        Test-UsbDiagnosticPackage -RepoRoot $repoRoot | Out-Null
+        Assert-UsbDiagnosticBindingSigner -PackagePath $package -ExpectedSigner $expectedUsbDiagnosticSigner `
+            -ReviewedCertificateSha256 $ReviewedCertificateSha256
+    }
+    $environment
+    return
+}
+Add-Type -AssemblyName System.Security
 function Protect-BindingSnapshotDirectory {
     param([switch]$Create)
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -353,7 +363,6 @@ if ($Restore) {
     if (!(Test-Path -LiteralPath $statePath)) { throw 'No saved Apple binding snapshot' }
     Protect-BindingSnapshotFile -ValidateOnly
     try {
-        Add-Type -AssemblyName System.Security
         $envelope = Get-Content -LiteralPath $statePath -Raw | ConvertFrom-Json
         if ($envelope.EnvelopeVersion -ne 1 -or $envelope.Payload -isnot [string]) {
             throw 'Legacy or unauthenticated snapshots cannot be used for elevated restore'
@@ -363,9 +372,8 @@ if ($Restore) {
         $plainBytes = [Security.Cryptography.ProtectedData]::Unprotect($protectedBytes, $entropy, [Security.Cryptography.DataProtectionScope]::CurrentUser)
         $state = [Text.Encoding]::UTF8.GetString($plainBytes) | ConvertFrom-Json
     } catch { throw 'Binding snapshot authentication failed; no restore changes were made' }
-    # The snapshot lives in the workspace and is input to an elevated restore.
-    # Validate its schema and constrain the original INF to a direct child of
-    # %windir%\INF before hashing or passing it to SetupAPI.
+    # Validate the snapshot and constrain the original INF to a direct child
+    # of %windir%\INF before hashing or passing it to SetupAPI.
     if ($state.Version -notin @(6, 7, 8) -or $state.OriginalService -ne 'usbccgp' -or
         $state.InstanceId -ine $target.InstanceId -or
         $state.InstanceId -notmatch '^USB\\VID_05AC&PID_12AB\\[^\\]+$') {
@@ -497,6 +505,10 @@ if ($Restore) {
     if ($service -eq 'usbccgp' -and [string]$currentInf -ine [string]$state.OriginalInf) {
         throw 'Apple service is active on an unexpected INF; no restore changes were made'
     }
+    if ($service -eq 'OpenSidecarUsbDriver') {
+        # Verify trust before the first device change. Restore never accepts a new signer.
+        Assert-UsbDiagnosticBindingSigner -PackagePath $package -ExpectedSigner $expectedUsbDiagnosticSigner
+    }
     # Restore the pre-test descriptor before PnP recreates Apple's device object.
     if ($state.SecurityPresent) {
         [OpenSidecarUsbBind]::RestoreSecurity($target.InstanceId, $savedSecurityBytes)
@@ -505,10 +517,7 @@ if ($Restore) {
     }
     $reboot = $false
     if ($service -eq 'OpenSidecarUsbDriver') {
-        # Require ordinary Windows trust after the recorded certificate imports.
-# If verification fails, keep the protected snapshot for -Restore.
-Assert-UsbDiagnosticBindingSigner -PackagePath $package -ExpectedSigner $expectedUsbDiagnosticSigner
-$reboot = [OpenSidecarUsbBind]::Apply($originalInf)
+        $reboot = [OpenSidecarUsbBind]::Apply($originalInf)
     }
     if ($reboot) {
         throw 'Windows requested a restart to restore Apple binding. Trust cleanup was deferred; keep the snapshot and verify after restart.'
@@ -679,7 +688,6 @@ if (@($lowerFilters | Where-Object { $_ -and $_ -ne 'AppleLowerFilter' }).Count 
     throw 'Unrecognized device lower filters: do not replace the stack until reviewed'
 }
 if (Test-Path -LiteralPath $statePath) { throw 'Existing binding snapshot must be reviewed/restored before another install' }
-. (Join-Path $PSScriptRoot 'usb-package-validation.ps1')
 Test-UsbDiagnosticPackage -RepoRoot $repoRoot | Out-Null
 $manifest = Get-Content (Join-Path $package 'manifest.json') -Raw | ConvertFrom-Json
 $certPath = Join-Path $package 'OpenSidecarUsbDriver.cer'

@@ -151,8 +151,18 @@ jobs:
       - name: Validate the USB kit with Windows PowerShell
         shell: powershell
         run: |
-          . ./scripts/usb-package-validation.ps1
-          Test-UsbDiagnosticPackage -RepoRoot $PWD.Path
+          # No previous imports or machine trust. Exercise the same signer helper
+          # used by a fresh restore session without changing any driver or trust.
+          $cert = './build/ARM64/usb-diagnostic-package/OpenSidecarUsbDriver.cer'
+          $pin = (Get-FileHash -LiteralPath $cert -Algorithm SHA256).Hash
+          ./scripts/usb-diagnostic-bind.ps1 -CheckOnly -ReviewedCertificateSha256 $pin
+          $wrong = if ($pin.StartsWith('0')) { '1' + $pin.Substring(1) } else { '0' + $pin.Substring(1) }
+          try {
+            ./scripts/usb-diagnostic-bind.ps1 -CheckOnly -ReviewedCertificateSha256 $wrong
+            throw 'Preflight accepted a different signer.'
+          } catch {
+            if ($_.Exception.Message -notmatch 'digest does not match') { throw }
+          }
       - name: Build and validate display package
         if: ${{ !cancelled() }}
         run: ./scripts/build.ps1 -Platform ARM64

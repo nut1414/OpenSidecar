@@ -154,10 +154,17 @@ first. In an **administrator Windows PowerShell 5.1** window, run
 and exactly one supported iPad. For an unfamiliar test signer, obtain the
 `USB test certificate SHA256` value from **Build and validate USB package**
 in the matching trusted workflow run or your original local build log.
-Verify the source of the build before trusting that value.
+Verify the source of the build before trusting that value. Check the package
+and certificate before switching drivers.
 
 ```powershell
 $digest = Read-Host 'Reviewed USB test certificate SHA256 from the build log'
+.\scripts\usb-diagnostic-bind.ps1 -CheckOnly -ReviewedCertificateSha256 $digest
+```
+
+Continue only after that check succeeds and the iPad target has been measured.
+
+```powershell
 .\scripts\usb-diagnostic-bind.ps1 -ReviewedCertificateSha256 $digest
 .\scripts\check-pairverify-usb-readiness.ps1
 ```
