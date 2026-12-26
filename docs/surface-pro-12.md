@@ -54,8 +54,10 @@ returns an error. The second command tests software explicitly.
 For a longer check, run `.\scripts\test-video-encoder.ps1 -Mode Hardware -Seconds 5`.
 At 30 fps that checks 150 frames. `first_frame_ms` includes FFmpeg startup
 and the time until a complete picture reaches the reader. `sample_fps`
-measures subsequent picture arrivals from the paced test pattern. Check
-`keyframes` and `max_slices` to see how the driver grouped the pictures.
+measures subsequent picture arrivals at the requested input rate. The
+ARM64 test limits [FFmpeg's initial burst](https://ffmpeg.org/ffmpeg.html#Main-options)
+to 1 ms to keep short samples close to that rate. Check `keyframes` and
+`max_slices` to see how the driver grouped the pictures.
 This test excludes desktop capture, USB and iPad decoding.
 
 If `hardware_mfts` is `0`, check for Surface firmware and graphics driver

@@ -163,7 +163,13 @@ namespace OpenSidecar
             // presenting frames, independent of desktop capture.
             wchar_t lavfiText[160]{};
             swprintf_s(lavfiText, L"testsrc2=s=%ux%u:r=%u,format=bgra", OutWidth, OutHeight, Fps);
-            args += L"-re -f lavfi -i " + Quote(lavfiText) + L" ";
+            args += L"-re ";
+#if defined(_M_ARM64)
+            // FFmpeg 8.1 treats a zero initial burst as its half-second
+            // default. Pace from the first millisecond for short samples.
+            args += L"-readrate_initial_burst 0.001 -readrate_catchup 1 ";
+#endif
+            args += L"-f lavfi -i " + Quote(lavfiText) + L" ";
         }
         else
         {
@@ -219,6 +225,11 @@ namespace OpenSidecar
             // Disable sliced threading to stay within the iPad slice limit.
             args += L"-c:v libx264 -profile:v high -pix_fmt yuv420p -aud 1 "
                 L"-preset ultrafast -tune zerolatency ";
+#if defined(_M_ARM64)
+            // With sliced threading off, automatic frame threading can buffer
+            // many pictures. Limit the fallback to one frame of thread delay.
+            args += L"-threads:v 2 ";
+#endif
             args += L"-x264-params slices=1:sliced-threads=0:cabac=1 ";
         }
         args += L"-flush_packets 1 -f h264 -";

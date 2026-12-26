@@ -56,7 +56,8 @@ jobs:
           $sample = ./scripts/test-video-encoder.ps1 -Mode Software -Width 2196 -Height 1464 -Seconds 2
           $sample | Format-List
           if ($sample.frames -ne 60 -or $sample.keyframes -lt 2 -or $sample.first_frame_ms -lt 0 -or
-              $sample.sample_fps -le 0 -or $sample.qualcomm_encoded) { throw 'Unexpected H.264 sample' }
+              $sample.sample_fps -le 0 -or $sample.sample_fps -gt 1.15 * $sample.fps -or
+              $sample.qualcomm_encoded) { throw 'Unexpected H.264 sample' }
       - name: Test the Surface double click launcher
         if: "!cancelled() && matrix.platform == 'ARM64'"
         shell: cmd
