@@ -610,11 +610,14 @@ void RunSettingsTests() {
         "legacy NVENC GPU profile keeps x64 behavior");
 #endif
     LiveStats stats;
+    stats.Host(R"({"capture_backend":"ddagrab_nvenc"})", 1);
+    stats.Host(R"({"capture_backend":"gdi"})", 2);
+    Check(stats.Backend() == L"gdi", "show a change in capture backend before encoder selection");
     stats.Host(R"({"ffmpeg_avc":true,"encoder":"h264_mf","out_w":1440,"out_h":1080})", 1);
     stats.Host(R"({"capture_backend":"gdi"})", 2);
-    Check(stats.backend == L"Hardware / H.264", "capture information preserves encoder choice");
+    Check(stats.Backend() == L"Hardware / H.264", "capture information preserves encoder choice");
     stats.Host(R"({"ffmpeg_avc":true,"encoder":"libx264","out_w":1440,"out_h":1080})", 3);
-    Check(stats.backend == L"CPU / x264", "software fallback displayed");
+    Check(stats.Backend() == L"CPU / x264", "software fallback displayed");
     stats.Host(R"({"avc_tick":true,"elapsed_ms":500,"aus":20,"octets":123,"skipped":4,"gap_max_ms":90})", 500);
     stats.Host(R"({"avc_tick":true,"elapsed_ms":2000,"aus":110,"octets":7500123,"skipped":1,"gap_max_ms":33})", 2000);
     Check(stats.fps == 60 && stats.mbps == 40 && stats.skips == 1 && stats.gap == 33, "interval deltas");

@@ -29,6 +29,12 @@ if (!(Test-Path -LiteralPath $venvPython -PathType Leaf)) {
     & $base -m venv $venv
     if ($LASTEXITCODE -ne 0) { throw "python -m venv failed ($LASTEXITCODE)." }
 }
+if ($Platform -eq 'ARM64' -and (Get-OpenSidecarPlatform) -eq 'ARM64') {
+    $architecture = & $venvPython -c 'import sysconfig; print(sysconfig.get_platform())'
+    if ($LASTEXITCODE -ne 0 -or $architecture -ne 'win-arm64') {
+        throw 'Install CPython for Windows ARM64 and recreate .venv-native-identity with -PythonExe pointing to that interpreter.'
+    }
+}
 & $venvPython -c 'import cryptography' 2>$null
 if ($LASTEXITCODE -ne 0) {
     Write-Host 'Installing cryptography into the local virtual environment...'

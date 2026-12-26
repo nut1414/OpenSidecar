@@ -42,7 +42,6 @@ jobs:
           ./scripts/get-arm64-ffmpeg.ps1
           $ffmpeg = './build/ARM64/ffmpeg/ffmpeg.exe'
           if (!(& $ffmpeg -hide_banner -encoders | Select-String 'h264_mf')) { throw 'Missing h264_mf' }
-          ./scripts/test-video-encoder.ps1 -Mode Software
           $auto = ./scripts/test-video-encoder.ps1 -Mode Auto
           $auto | Format-List
           if ($auto.hardware_error -and $auto.hardware_mfts -eq 0) {
@@ -51,6 +50,18 @@ jobs:
             catch { $rejected = $_.Exception.Message -match 'hardware H.264 encoder|Hardware encoder check failed' }
             if (!$rejected) { throw 'Forced hardware unexpectedly succeeded after failed Auto probe.' }
           }
+          # Finish with a required successful invocation. The expected negative
+          # hardware case above leaves PowerShell's native exit code set to 1.
+          ./scripts/test-video-encoder.ps1 -Mode Software
+      - name: Exercise the Media Foundation options on a software MFT
+        if: "!cancelled() && matrix.platform == 'ARM64'"
+        run: |
+          $ffmpeg = './build/ARM64/ffmpeg/ffmpeg.exe'
+          $stream = Join-Path $env:RUNNER_TEMP 'mf.h264'
+          & $ffmpeg -hide_banner -loglevel error -f lavfi -i 'testsrc2=s=1440x1080:r=30,format=bgra' -frames:v 6 -b:v 12000000 -g 15 -c:v h264_mf -hw_encoding 0 -pix_fmt nv12 -profile:v 100 -rate_control cbr -bf 0 -flags +low_delay -bsf:v 'h264_metadata=aud=insert,filter_units=remove_types=12' -flush_packets 1 -f h264 -y $stream
+          if ($LASTEXITCODE) { throw 'Media Foundation encoding failed' }
+          & $ffmpeg -hide_banner -loglevel error -xerror -i $stream -frames:v 6 -f null -
+          if ($LASTEXITCODE) { throw 'Media Foundation stream did not decode' }
       - name: Build the session host and control panel
         if: "!cancelled()"
         run: |
@@ -67,6 +78,8 @@ jobs:
         run: |
           python -c "import platform, sys, ssl; print(sys.version, ssl.OPENSSL_VERSION); assert platform.machine().upper() == 'ARM64'"
           ./scripts/bootstrap.ps1 -SkipBuild -PythonExe (Get-Command python.exe).Source
+          . ./scripts/python-runtime.ps1
+          if ((Resolve-OpenSidecarPythonExe) -ne (Resolve-Path .venv-native-identity/Scripts/python.exe).Path) { throw 'Bootstrap interpreter was not selected' }
       - name: Save ARM64 programs
         if: matrix.platform == 'ARM64'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

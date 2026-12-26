@@ -823,7 +823,7 @@ void App::Render() {
     } else if (sending && runActive_ && !stopPending_) {
         snapshot.stateLabel = stats_.rx >= 0 ? L"Streaming" : L"Sending";
         snapshot.overall = OverallState::Streaming;
-        snapshot.stateDetail = stats_.backend.empty() ? L"USB video" : stats_.backend;
+        snapshot.stateDetail = stats_.Backend().empty() ? L"USB video" : stats_.Backend();
         if (!stats_.resolution.empty()) snapshot.resolutionText = stats_.resolution;
     } else if (runActive_ && !stopPending_ && runnerPhase_ == "Connecting") {
         snapshot.overall = OverallState::Connecting;

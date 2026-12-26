@@ -76,7 +76,8 @@ struct LiveStats {
     double fps = -1, mbps = -1, gap = -1, skips = -1;
     double rx = -1, stall = -1, erased = -1, decoded = -1, jitter = -1;
     unsigned errors = 0;
-    std::wstring backend, resolution;
+    std::wstring capture, encoder, resolution;
+    const std::wstring& Backend() const { return encoder.empty() ? capture : encoder; }
     ULONGLONG hostAt = 0, rxAt = 0;
 
     void Expire(ULONGLONG now) {
@@ -100,11 +101,11 @@ struct LiveStats {
             resolution = std::to_wstring(w) + L" \u00d7 " + std::to_wstring(h);
         }
         if (obj.GetString("encoder", &name)) {
-            if (name == "h264_mf") backend = L"Hardware / H.264";
-            if (name == "libx264") backend = L"CPU / x264";
+            if (name == "h264_mf") encoder = L"Hardware / H.264";
+            if (name == "libx264") encoder = L"CPU / x264";
         }
-        if (backend.empty() && obj.GetString("capture_backend", &name))
-            backend = name == "ddagrab_nvenc" ? L"GPU / NVENC" : Utf8ToWideLossy(name);
+        if (obj.GetString("capture_backend", &name))
+            capture = name == "ddagrab_nvenc" ? L"GPU / NVENC" : Utf8ToWideLossy(name);
         Tick t;
         if (!obj.GetUInt64("elapsed_ms", &t.ms) || !obj.GetUInt64("aus", &t.sent) ||
             !obj.GetUInt64("octets", &t.bytes) || !obj.GetDouble("gap_max_ms", &t.gap) ||

@@ -79,7 +79,7 @@ class Diagnostic:
 class WindowsBackend:
     def __init__(self):
         if os.name != "nt" or ctypes.sizeof(ctypes.c_void_p) != 8:
-            raise NativeUsbError("Windows x64 is required")
+            raise NativeUsbError("64-bit Windows (ARM64 or x64) is required")
         from ctypes import wintypes as w
         self.k = ctypes.WinDLL("kernel32", use_last_error=True)
         self.s = ctypes.WinDLL("setupapi", use_last_error=True)

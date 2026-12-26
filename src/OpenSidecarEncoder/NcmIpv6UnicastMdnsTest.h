@@ -59,16 +59,21 @@ namespace OpenSidecar
         response.DestinationAddress[15] ^= 1;
         if (accepted()) return fail("wrong destination");
 
+        // Write the test vectors explicitly. With MSVC 14.52, assigning {}
+        // to a subarray of a copied aggregate can leave the old bytes intact.
         auto invalid = config;
-        invalid.Network.DestinationMac = {};
+        invalid.Network.DestinationMac.fill(0);
+        if (invalid.Network.DestinationMac != std::array<uint8_t, 6>{}) return fail("MAC fixture");
         if (IsUnicastEthernetAddress(invalid.Network.DestinationMac)) return fail("zero MAC accepted");
         if (NcmIpv6MdnsDiscovery(invalid).BuildQueryNtb(ntb)) return fail("zero MAC query");
         invalid.Network.DestinationMac[5] = 1;
         if (!NcmIpv6MdnsDiscovery(invalid).BuildQueryNtb(ntb)) return fail("low unicast MAC");
         invalid.Network.DestinationMac[0] = 1;
         if (NcmIpv6MdnsDiscovery(invalid).BuildQueryNtb(ntb)) return fail("multicast MAC");
-        invalid = config; invalid.Network.DestinationAddress = {};
-        if (NcmIpv6MdnsDiscovery(invalid).BuildQueryNtb(ntb)) return fail("zero IPv6 peer");
+        auto unspecified = config;
+        unspecified.Network.DestinationAddress.fill(0);
+        if (unspecified.Network.DestinationAddress != std::array<uint8_t, 16>{}) return fail("IPv6 fixture");
+        if (NcmIpv6MdnsDiscovery(unspecified).BuildQueryNtb(ntb)) return fail("zero IPv6 peer");
         config.DirectPeerUnicast = false;
         if (!NcmIpv6MdnsDiscovery(config).BuildQueryNtb(ntb) ||
             !DecodeNcmNtb16(ntb.data(), ntb.size(), config.Ncm, false, block) ||

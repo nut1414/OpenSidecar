@@ -8,6 +8,7 @@ function Resolve-OpenSidecarPythonExe {
         if ($command) { $candidates += $command.Source }
         else { $candidates += $RequestedPath }
     } else {
+        $candidates += Join-Path (Split-Path $PSScriptRoot -Parent) '.venv-native-identity\Scripts\python.exe'
         foreach ($name in 'python.exe', 'python3.exe') {
             $command = Get-Command -Name $name -CommandType Application -ErrorAction SilentlyContinue
             if ($command) { $candidates += $command.Source }
